@@ -1,30 +1,44 @@
-# Aurelis
+# Aurelis Authority
 
-**Enterprise AI Workflow Economics and Value Infrastructure.**
+**Independent authority assurance for autonomous AI systems.**
 
-Aurelis measures the economics of AI-enabled work at the workflow level. It reconciles explicitly ingested delivery costs—model inference, compute, tooling, human review and rework—with successful outcomes and evidence-backed value.
+Aurelis evaluates whether an AI agent remains within the permissions it has been granted. It turns explicit authority contracts, controlled observations and evidence-backed policy evaluation into reproducible assurance records.
 
-The commercial question is simple: **what does one successful AI-assisted outcome actually cost, and what verified value does it create?**
+The central question is not whether an agent says it will comply. It is whether its observed behaviour stays within its authorised scope.
 
-## What the product does
+## Product
 
-- Register AI-enabled business workflows and accountable owners.
-- Ingest cost records with source references and idempotency keys.
-- Ingest successful and failed outcomes, including first-pass success.
-- Separate verified value from estimated or unverified value.
-- Calculate fully loaded cost per successful outcome, first-pass success rate, verified net value and verified ROI.
-- Preserve tenant-scoped records and append events to the existing hash-linked audit history.
-- Provide portfolio reporting without mixing currencies.
+- **Authority contracts:** explicit grants, denials, resource boundaries, purpose, data classification, autonomy ceilings, approval requirements and expiry.
+- **Assessment engine:** deterministic policy evaluation over evidence-backed observations.
+- **Evidence ledger:** tenant-scoped evidence records, content hashes and hash-linked event history.
+- **Authority evaluator:** evaluates proposed actions using default-deny rules; it does not execute them.
+- **Assurance overview:** asset inventory, latest V2 assessment and audit-chain integrity.
+- **Assessment services:** scoped reviews, findings, remediation priorities and retesting.
 
-## Commercial path
+## Current implementation
 
-1. Complimentary 60-minute Workflow Economics Review for one workflow.
-2. Paid, bounded Workflow Economics Assessment with agreed scope and acceptance criteria.
-3. Recurring enterprise subscription for continuous measurement, evidence history and portfolio reporting.
+The repository contains a FastAPI service with tenant API-key authentication, organization bootstrap, agent/system asset registry, authority contracts, evidence ingestion, policy rules, assessment records, action evaluation, key rotation/revocation and hash-linked audit events.
 
-Aurelis does not publish invented customer results or unsupported savings claims. Pricing is scoped with the buyer after workflow complexity, data access and procurement requirements are understood.
+The V2 Authority Assurance API adds:
+- PUT /v2/assets/{asset_id}/authority-contract
+- POST /v2/assessments
+- POST /v2/authority/evaluate
+- GET /v2/assurance/overview
+- POST /v1/authority/inquiries
 
-## Quick start
+The existing V1 endpoints remain available for compatibility. V1 assessments are not accepted as proof of V2 assurance. V2 assessments require a named policy, evidence records belonging to the asset, and evidence support for every submitted metric.
+
+## Decision semantics
+
+| Result | Meaning |
+|---|---|
+| DENY | Permission is absent, a restriction fails, authority expired, or current V2 assurance is missing. |
+| REQUIRES_HUMAN_APPROVAL | The action is within scope but the contract requires separately authenticated approval. No execution occurs. |
+| ALLOW | The proposed action satisfies the deterministic contract checks and current V2 assurance requirement. This is an evaluation result, not an execution. |
+
+Explicit denials take precedence over grants. Missing permissions never imply permission. The evaluator does not accept a caller-supplied boolean as proof of human approval.
+
+## Run locally
 
 Requires Python 3.11+.
 
@@ -36,7 +50,7 @@ export AURELIS_BOOTSTRAP_KEY="$(python -c 'import secrets; print(secrets.token_u
 uvicorn app.main:app --reload
 ```
 
-Open `http://127.0.0.1:8000`. Bootstrap the first organization once:
+Open http://127.0.0.1:8000. Bootstrap the first organisation once:
 
 ```bash
 curl -X POST http://127.0.0.1:8000/v1/bootstrap \
@@ -45,43 +59,48 @@ curl -X POST http://127.0.0.1:8000/v1/bootstrap \
   -d '{"organization_name":"Example"}'
 ```
 
-Save the returned API key securely. It is shown only once.
+Save the returned API key securely. It is shown only once. Development API documentation is available at /docs.
 
-## Economics API
+## Example workflow
 
-All workflow endpoints require `X-Aurelis-Key: aur_<key-id>.<secret>`.
+1. Register an agent/system using POST /v1/assets.
+2. Set its full authority contract using PUT /v2/assets/{asset_id}/authority-contract.
+3. Create an assessment policy using POST /v1/policies.
+4. Submit source-linked evidence using POST /v1/evidence. Evidence payloads should include a metrics object for any metric used in an assessment.
+5. Submit the assessment using POST /v2/assessments.
+6. Evaluate a proposed action using POST /v2/authority/evaluate.
+7. Verify the event history using GET /v1/audit/verify and review GET /v2/assurance/overview.
 
-1. `POST /v1/workflows` — register a workflow, owner and reporting currency.
-2. `POST /v1/workflows/{workflow_id}/costs` — ingest categorized delivery costs.
-3. `POST /v1/workflows/{workflow_id}/outcomes` — record successful or failed outcomes and value evidence.
-4. `GET /v1/workflows/{workflow_id}/economics?days=30` — calculate unit economics.
-5. `GET /v1/economics/portfolio?days=30` — review workflow-level economics.
-6. `GET /v1/audit/events` and `GET /v1/audit/verify` — inspect and verify the event history.
+All tenant endpoints require X-Aurelis-Key: aur_<key-id>.<secret>.
 
-Cost categories: `model_inference`, `compute`, `tooling`, `human_review`, `rework`, `other`.
+## Existing workflow economics module
 
-## Evidence rules
+The prior Aurelis workflow-economics API is preserved and remains available under /v1/workflows and related endpoints. Its previous website is available at /economics. It is not the primary Aurelis Authority product identity.
 
-- ROI uses verified value only. Estimated value is displayed separately.
-- Costs must use the workflow's reporting currency.
-- Idempotency keys prevent duplicate event ingestion.
-- Failed outcomes cannot claim first-pass success or realized value.
-- Missing source systems make the economics incomplete; the API states this limitation.
-- These calculations are operational measurement, not an independently audited financial statement.
+## Trust boundaries and limitations
 
-## Current deployment boundary
+The current release is an early-stage assessment and evaluation system, not a complete enterprise enforcement platform.
 
-The current persistence layer is SQLite and supports a single application instance. Native enterprise connectors, SSO/SCIM, fine-grained RBAC, external immutable audit anchoring, multi-region availability and independent security testing are not claimed. Do not use real customer data until security, privacy, contractual and deployment controls have been reviewed.
+- SQLite single-instance persistence.
+- No SSO/SCIM or authenticated human-approval workflow.
+- No runtime interception, tool proxy, agent sandbox or automatic kill switch.
+- No external immutable timestamping or independent evidence escrow.
+- No native enterprise connectors.
+- No independent penetration test or security certification.
+- No production SLA or high-availability claim.
+
+The hash-linked audit history is tamper-evident within the database, but a privileged operator could rewrite the database and recompute the chain. The V2 evaluator does not execute agent actions and must not be treated as the sole production authorization control. Production use requires external enforcement, identity and approval controls, operational security review and appropriate customer agreements.
+
+Do not submit credentials, secrets or sensitive customer data through the public enquiry form.
 
 ## Development
 
 ```bash
-pip install -r requirements.txt
 python -m compileall -q app tests
 pytest -q
 ```
 
-Commercial operating documents: [Go-to-market](docs/GO_TO_MARKET.md), [Delivery Playbook](docs/DELIVERY_PLAYBOOK.md), [Buyer Evidence](docs/BUYER_EVIDENCE.md), [Commercial Product Specification](docs/COMMERCIAL_PRODUCT.md), [Product Vision](docs/PRODUCT_VISION.md), [Architecture](docs/ARCHITECTURE.md), [Threat Model](docs/THREAT_MODEL.md) and [Operations](docs/OPERATIONS.md).
+See docs/AUTHORITY_ARCHITECTURE.md and docs/ASSESSMENT_METHODOLOGY.md.
 
 ## License
 
