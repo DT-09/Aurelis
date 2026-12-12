@@ -8,7 +8,7 @@ module.exports = async function handler(req, res) {
   }
 
   const origin = req.headers.origin;
-  const allowedOrigins = new Set(["https://aurelis-hq-dt09.vercel.app", "https://aurelis-dt09.vercel.app"]);
+  const allowedOrigins = new Set(["https://aurelis-hq.vercel.app", "https://aurelis-hq-dt09.vercel.app", "https://aurelis-dt09.vercel.app"]);
   if (origin && !allowedOrigins.has(origin)) {
     return res.status(403).json({ detail: "Origin not allowed." });
   }
