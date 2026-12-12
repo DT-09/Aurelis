@@ -49,7 +49,7 @@ Explicit denials take precedence over grants. Missing permissions never imply pe
 
 The customer-facing website is deployed on Vercel:
 
-- Production URL: https://aurelis-hq-dt09.vercel.app
+- Production URL: https://aurelis-hq.vercel.app
 - Vercel project: `aurelis-hq`
 - Source: `DT-09/Aurelis`, branch `main`
 - Root directory: `public/`
