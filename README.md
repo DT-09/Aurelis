@@ -25,6 +25,7 @@ The V2 Authority Assurance API adds:
 - POST /v2/assessments
 - POST /v2/authority/evaluate
 - GET /v2/assurance/overview
+- POST /v2/runtime/consume — consume a short-lived single-use execution permit before a wrapped tool call
 - POST /v2/runtime/receipts — record the outcome of a tool call routed through the SDK wrapper
 - POST /v1/authority/inquiries
 
@@ -70,7 +71,7 @@ Save the returned API key securely. It is shown only once. Development API docum
 3. Create an assessment policy using POST /v1/policies.
 4. Submit source-linked evidence using POST /v1/evidence. Evidence payloads should include a metrics object for any metric used in an assessment.
 5. Submit the assessment using POST /v2/assessments.
-6. Route Python tool calls through the [Aurelis Authority Python SDK](sdk/python/README.md). The SDK evaluates first, invokes only on `ALLOW`, and posts a receipt after execution.
+6. Route Python tool calls through the [Aurelis Authority Python SDK](sdk/python/README.md). The SDK evaluates first, consumes a short-lived single-use permit bound to the call and contract, invokes only after permit consumption, and posts a receipt after execution.
 7. Verify the event history using GET /v1/audit/verify and review GET /v2/assurance/overview.
 
 All tenant endpoints require X-Aurelis-Key: aur_<key-id>.<secret>.
