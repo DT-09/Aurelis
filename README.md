@@ -1,4 +1,6 @@
-# Aurelis Δ\\
+# Aurelis
+
+**Brand mark:** `Δ\\`
 
 **Authority for autonomous systems.**
 
@@ -42,6 +44,22 @@ The existing V1 endpoints remain available for compatibility. V1 assessments are
 | ALLOW | The proposed action satisfies the deterministic contract checks and current V2 assurance requirement. This is an evaluation result, not an execution. |
 
 Explicit denials take precedence over grants. Missing permissions never imply permission. The evaluator does not accept a caller-supplied boolean as proof of human approval.
+
+## Public website
+
+The customer-facing website is deployed at https://aurelis-7ij.pages.dev. The Cloudflare Pages project is named `aurelis`, connected to this repository's `main` branch, and serves the `public/` directory.
+
+- `public/index.html` — public product website.
+- `functions/v1/authority/inquiries.js` — public assessment enquiry intake.
+- `functions/v1/operator/inquiries.js` and `functions/v1/operator/inquiries/[id].js` — private enquiry inbox API.
+- `public/operator/index.html` — private operator interface at `/operator/`.
+- D1 binding: `AURELIS_DB`; operator secret: `AURELIS_OPERATOR_KEY`.
+
+The enquiry form applies basic field validation and a five-submission-per-hour IP-hash limit. It stores an IP digest rather than the raw IP and removes enquiry records older than 90 days. The operator interface requires the secret header; the secret is configured in Cloudflare and is not stored in the repository.
+
+**Deployment boundary:** Cloudflare Pages currently hosts the public website and enquiry system. It does not host the FastAPI authority API or the Python runtime decision service. Those still require a separate backend deployment. The website's interactive policy example is explicitly a local illustration, not a live agent test.
+
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for deployment and operations details.
 
 ## Run locally
 
