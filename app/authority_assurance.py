@@ -223,6 +223,8 @@ def evidence_backed_assessment(body: AssessmentIn, request: Request, org: str = 
     initial_contract_hash = sha(initial_asset["authority_contract"])
     if not body.policy_id:
         raise HTTPException(422, "A named assessment policy is required.")
+    if not s.policy(org, body.policy_id):
+        raise HTTPException(404, "Assessment policy not found.")
     if not body.evidence_ids:
         raise HTTPException(422, "At least one evidence record is required for an assurance assessment.")
 
