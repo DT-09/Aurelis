@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aurelis-authority"
+version = "0.1.0"
+description = "Fail-closed Python runtime guard for Aurelis Authority"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["httpx>=0.27,<1"]
+license = { text = "Proprietary" }
+authors = [{ name = "Aurelis" }]
+
+[tool.setuptools]
+packages = ["aurelis_authority"]
