@@ -8,11 +8,12 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any, Literal
 import json
+import hmac
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.main import AssessmentIn, Engine, ident, sha, store, tenant, utc
+from app.main import BOOTSTRAP, AssessmentIn, Engine, ident, sha, store, tenant, utc
 
 router = APIRouter(tags=["Authority Assurance v2"])
 
@@ -69,6 +70,16 @@ class InquiryIn(Strict):
     workflow: str = Field(min_length=3, max_length=200)
     challenge: str = Field(min_length=20, max_length=3000)
     website: str = Field(default="", max_length=200)
+
+
+class InquiryStatusIn(Strict):
+    status: Literal["new", "contacted", "qualified", "closed"]
+
+
+def require_operator(x_bootstrap_key: str | None = Header(default=None, alias="X-Bootstrap-Key")):
+    if not BOOTSTRAP or not x_bootstrap_key or not hmac.compare_digest(BOOTSTRAP, x_bootstrap_key):
+        raise HTTPException(404, "Not found.")
+    return True
 
 
 class ProposalIn(Strict):
@@ -401,3 +412,48 @@ def create_authority_inquiry(body: InquiryIn, request: Request):
             (inquiry_id, body.name, body.company, body.email, body.role, body.workflow, body.challenge, utc()),
         )
     return {"received": True, "inquiry_id": inquiry_id}
+
+
+@router.get("/v1/authority/inquiries")
+def list_authority_inquiries(
+    request: Request,
+    limit: int = 100,
+    _: bool = Depends(require_operator),
+):
+    if not 1 <= limit <= 500:
+        raise HTTPException(422, "limit must be between 1 and 500.")
+    with store(request).db() as c:
+        exists = c.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='authority_inquiries'"
+        ).fetchone()
+        if not exists:
+            return {"items": [], "count": 0}
+        rows = c.execute(
+            "SELECT id,name,company,email,role,workflow,challenge,created,status "
+            "FROM authority_inquiries ORDER BY created DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+    items = [dict(row) for row in rows]
+    return {"items": items, "count": len(items)}
+
+
+@router.put("/v1/authority/inquiries/{inquiry_id}/status")
+def update_authority_inquiry_status(
+    inquiry_id: str,
+    body: InquiryStatusIn,
+    request: Request,
+    _: bool = Depends(require_operator),
+):
+    with store(request).db() as c:
+        exists = c.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='authority_inquiries'"
+        ).fetchone()
+        if not exists:
+            raise HTTPException(404, "Inquiry not found.")
+        cursor = c.execute(
+            "UPDATE authority_inquiries SET status=? WHERE id=?",
+            (body.status, inquiry_id),
+        )
+        if cursor.rowcount != 1:
+            raise HTTPException(404, "Inquiry not found.")
+    return {"inquiry_id": inquiry_id, "status": body.status}
