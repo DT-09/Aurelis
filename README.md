@@ -54,16 +54,17 @@ The customer-facing website is deployed on Vercel:
 - Source: `DT-09/Aurelis`, branch `main`
 - Root directory: `public/`
 - `public/index.html` — product website, custom SVG mark, responsive editorial layout and interactive policy simulator.
+- `public/api/inquiries.js` — same-origin Vercel function that forwards validated enquiry payloads to the Cloudflare Pages intake API.
 
 Cloudflare Pages remains the enquiry API and private operator backend:
 
 - API origin: https://aurelis-7ij.pages.dev
-- `functions/v1/authority/inquiries.js` — public assessment enquiry intake, with CORS restricted to the production Vercel origin and the Pages origin.
+- `functions/v1/authority/inquiries.js` — public assessment enquiry intake, with request validation, honeypot handling and rate limiting.
 - `functions/v1/operator/inquiries.js` and `functions/v1/operator/inquiries/[id].js` — private enquiry inbox API.
 - `public/operator/index.html` — operator interface at `/operator/` on the Pages origin.
 - D1 binding: `AURELIS_DB`; operator secret: `AURELIS_OPERATOR_KEY`.
 
-The enquiry intake validates fields, applies a five-submission-per-hour IP-hash limit, stores a digest rather than the raw IP, and removes records older than 90 days during subsequent successful submissions. The operator interface requires a secret header; the secret is configured in Cloudflare and is not stored in the repository.
+The Vercel function forwards form submissions server-side, so the browser uses a same-origin request. The Cloudflare intake validates fields, applies a five-submission-per-hour IP-hash limit, stores a digest rather than the raw IP, and removes records older than 90 days during subsequent successful submissions. The operator interface requires a secret header; the secret is configured in Cloudflare and is not stored in the repository.
 
 **Deployment boundary:** Vercel hosts the public product website. Cloudflare Pages hosts the enquiry intake and operator API. Neither deployment hosts the FastAPI Authority API or the Python runtime decision service; those still require a separate backend deployment. The website's policy simulator is a local illustration, not a live agent test.
 
