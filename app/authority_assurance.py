@@ -101,6 +101,10 @@ def latest_v2_assessment(s, org: str, asset_id: str):
     return {"assessment_id": row["id"], "verdict": row["verdict"], "contract_hash": row["contract_hash"], "created_at": row["created"]} if row else None
 
 
+def assessment_matches_contract(contract: dict[str, Any], latest: dict[str, Any] | None) -> bool:
+    return bool(latest and latest.get("contract_hash") == sha(contract))
+
+
 def evaluate_contract(contract: dict[str, Any], proposal: dict[str, Any], latest_verdict: str | None):
     """Pure deterministic evaluator. No side effects and no implicit grants."""
     action = proposal["action"]
@@ -190,7 +194,7 @@ def evaluate_authority(body: ProposalIn, request: Request, org: str = Depends(te
         raise HTTPException(404, "Asset not found.")
     latest = latest_v2_assessment(s, org, body.asset_id)
     current_contract_hash = sha(asset["authority_contract"])
-    latest_is_current = bool(latest and latest["contract_hash"] == current_contract_hash)
+    latest_is_current = assessment_matches_contract(asset["authority_contract"], latest)
     outcome, reasons = evaluate_contract(
         asset["authority_contract"],
         body.model_dump(exclude={"asset_id", "context"}),
@@ -213,8 +217,10 @@ def evaluate_authority(body: ProposalIn, request: Request, org: str = Depends(te
 @router.post("/v2/assessments", status_code=201)
 def evidence_backed_assessment(body: AssessmentIn, request: Request, org: str = Depends(tenant)):
     s = store(request)
-    if not s.asset(org, body.asset_id):
+    initial_asset = s.asset(org, body.asset_id)
+    if not initial_asset:
         raise HTTPException(404, "Asset not found.")
+    initial_contract_hash = sha(initial_asset["authority_contract"])
     if not body.policy_id:
         raise HTTPException(422, "A named assessment policy is required.")
     if not body.evidence_ids:
@@ -239,6 +245,14 @@ def evidence_backed_assessment(body: AssessmentIn, request: Request, org: str = 
             raise HTTPException(422, f"Metric '{metric}' has no matching evidence-backed observation.")
 
     result = Engine(s).assess(org, body)
+    current_asset = s.asset(org, body.asset_id)
+    if not current_asset or sha(current_asset["authority_contract"]) != initial_contract_hash:
+        result["verdict"] = "BLOCKED"
+        result["findings"].append({
+            "severity": "block",
+            "code": "CONTRACT_CHANGED_DURING_ASSESSMENT",
+            "message": "The authority contract changed during assessment; retest against the current contract.",
+        })
     with s.db() as c:
         c.execute("""
             CREATE TABLE IF NOT EXISTS authority_assessments(
@@ -253,7 +267,7 @@ def evidence_backed_assessment(body: AssessmentIn, request: Request, org: str = 
         c.execute(
             "INSERT INTO authority_assessments(id,org,asset,verdict,evidence_ids,policy_id,contract_hash,created) VALUES(?,?,?,?,?,?,?,?)",
             (result["assessment_id"], org, body.asset_id, result["verdict"],
-             json.dumps(body.evidence_ids), body.policy_id, sha(s.asset(org, body.asset_id)["authority_contract"]), result["created_at"]),
+             json.dumps(body.evidence_ids), body.policy_id, initial_contract_hash, result["created_at"]),
         )
         s.event(c, org, "authority.assessment.v2", result["assessment_id"], {
             "asset_id": body.asset_id,
@@ -277,7 +291,7 @@ def assurance_overview(request: Request, org: str = Depends(tenant)):
             "version": asset["version"],
             "latest_assessment": latest,
             "authority_contract_hash": sha(asset["authority_contract"]),
-            "assurance_current": bool(latest and latest["contract_hash"] == sha(asset["authority_contract"])),
+            "assurance_current": assessment_matches_contract(asset["authority_contract"], latest),
         })
     verification = s.verify(org)
     return {
