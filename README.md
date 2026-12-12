@@ -45,19 +45,27 @@ The existing V1 endpoints remain available for compatibility. V1 assessments are
 
 Explicit denials take precedence over grants. Missing permissions never imply permission. The evaluator does not accept a caller-supplied boolean as proof of human approval.
 
-## Public website
+## Public website and enquiry intake
 
-The customer-facing website is deployed at https://aurelis-7ij.pages.dev. The Cloudflare Pages project is named `aurelis`, connected to this repository's `main` branch, and serves the `public/` directory.
+The customer-facing website is deployed on Vercel:
 
-- `public/index.html` — public product website.
-- `functions/v1/authority/inquiries.js` — public assessment enquiry intake.
+- Production URL: https://aurelis-dt09.vercel.app
+- Vercel project: `aurelis`
+- Source: `DT-09/Aurelis`, branch `main`
+- Root directory: `public/`
+- `public/index.html` — product website, custom SVG mark, responsive editorial layout and interactive policy simulator.
+
+Cloudflare Pages remains the enquiry API and private operator backend:
+
+- API origin: https://aurelis-7ij.pages.dev
+- `functions/v1/authority/inquiries.js` — public assessment enquiry intake, with CORS restricted to the production Vercel origin and the Pages origin.
 - `functions/v1/operator/inquiries.js` and `functions/v1/operator/inquiries/[id].js` — private enquiry inbox API.
-- `public/operator/index.html` — private operator interface at `/operator/`.
+- `public/operator/index.html` — operator interface at `/operator/` on the Pages origin.
 - D1 binding: `AURELIS_DB`; operator secret: `AURELIS_OPERATOR_KEY`.
 
-The enquiry form applies basic field validation and a five-submission-per-hour IP-hash limit. It stores an IP digest rather than the raw IP and removes enquiry records older than 90 days. The operator interface requires the secret header; the secret is configured in Cloudflare and is not stored in the repository.
+The enquiry intake validates fields, applies a five-submission-per-hour IP-hash limit, stores a digest rather than the raw IP, and removes records older than 90 days during subsequent successful submissions. The operator interface requires a secret header; the secret is configured in Cloudflare and is not stored in the repository.
 
-**Deployment boundary:** Cloudflare Pages currently hosts the public website and enquiry system. It does not host the FastAPI authority API or the Python runtime decision service. Those still require a separate backend deployment. The website's interactive policy example is explicitly a local illustration, not a live agent test.
+**Deployment boundary:** Vercel hosts the public product website. Cloudflare Pages hosts the enquiry intake and operator API. Neither deployment hosts the FastAPI Authority API or the Python runtime decision service; those still require a separate backend deployment. The website's policy simulator is a local illustration, not a live agent test.
 
 See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for deployment and operations details.
 
