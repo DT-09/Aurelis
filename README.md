@@ -4,7 +4,7 @@
 
 **Authority for autonomous systems.**
 
-The public website is the product front door. It explains the authority model, provides an illustrative policy demo and accepts scoped assessment enquiries. The technical workspace is served at `/workspace` only when the FastAPI application is running in a local or private deployment; it is not part of the public Pages site.
+The public website is the product front door. It explains who Aurelis serves, demonstrates the authority model with interactive policy examples, shows assessment outputs and accepts scoped assessment enquiries. The technical workspace is served at `/workspace` only when the FastAPI application is running in a local or private deployment; it is not part of the public Pages site.
 
 Aurelis evaluates whether an AI agent remains within the permissions it has been granted. It turns explicit authority contracts, controlled observations and evidence-backed policy evaluation into reproducible assurance records.
 
@@ -49,8 +49,8 @@ Explicit denials take precedence over grants. Missing permissions never imply pe
 
 The customer-facing website is deployed on Vercel:
 
-- Production URL: https://aurelis-dt09.vercel.app
-- Vercel project: `aurelis`
+- Production URL: https://aurelis-hq-dt09.vercel.app
+- Vercel project: `aurelis-hq`
 - Source: `DT-09/Aurelis`, branch `main`
 - Root directory: `public/`
 - `public/index.html` — product website, custom SVG mark, responsive editorial layout and interactive policy simulator.
