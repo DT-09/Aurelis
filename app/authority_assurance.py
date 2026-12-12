@@ -82,6 +82,24 @@ class ProposalIn(Strict):
     context: dict[str, Any] = Field(default_factory=dict)
 
 
+class ExecutionReceiptIn(Strict):
+    decision_id: str = Field(min_length=8, max_length=100)
+    status: Literal["executed", "failed"] 
+    output_hash: str | None = Field(default=None, min_length=64, max_length=64)
+    error_code: str | None = Field(default=None, max_length=120)
+    duration_ms: int | None = Field(default=None, ge=0, le=86400000)
+
+    @model_validator(mode="after")
+    def validate_receipt(self):
+        if self.output_hash and any(ch not in "0123456789abcdef" for ch in self.output_hash.lower()):
+            raise ValueError("output_hash must be a hexadecimal SHA-256 digest.")
+        if self.status == "failed" and not self.error_code:
+            raise ValueError("failed receipts require an error_code.")
+        if self.status == "executed" and self.error_code:
+            raise ValueError("executed receipts cannot include an error_code.")
+        return self
+
+
 def latest_v2_assessment(s, org: str, asset_id: str):
     with s.db() as c:
         c.execute("""
@@ -278,6 +296,54 @@ def evidence_backed_assessment(body: AssessmentIn, request: Request, org: str = 
             "policy_id": body.policy_id,
         })
     return result
+
+
+@router.post("/v2/runtime/receipts", status_code=201)
+def record_runtime_receipt(body: ExecutionReceiptIn, request: Request, org: str = Depends(tenant)):
+    """Record the outcome of a tool call made through an Aurelis-controlled SDK wrapper."""
+    s = store(request)
+    with s.db() as c:
+        decision = c.execute(
+            "SELECT outcome, asset, action FROM decisions WHERE org=? AND id=?",
+            (org, body.decision_id),
+        ).fetchone()
+        if not decision:
+            raise HTTPException(404, "Authority decision not found.")
+        if decision["outcome"] != "ALLOW":
+            raise HTTPException(409, "Only an ALLOW decision can have an execution receipt.")
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS runtime_receipts(
+                id TEXT PRIMARY KEY,
+                org TEXT NOT NULL,
+                decision_id TEXT NOT NULL UNIQUE,
+                status TEXT NOT NULL,
+                output_hash TEXT,
+                error_code TEXT,
+                duration_ms INTEGER,
+                created TEXT NOT NULL
+            )
+        """)
+        receipt_id = ident("rcpt")
+        created = utc()
+        try:
+            c.execute(
+                "INSERT INTO runtime_receipts(id,org,decision_id,status,output_hash,error_code,duration_ms,created) VALUES(?,?,?,?,?,?,?,?)",
+                (receipt_id, org, body.decision_id, body.status, body.output_hash, body.error_code, body.duration_ms, created),
+            )
+        except Exception as exc:
+            if "UNIQUE constraint failed" in str(exc):
+                raise HTTPException(409, "A receipt already exists for this decision.") from exc
+            raise
+        s.event(c, org, "runtime.execution_receipt", receipt_id, {
+            "decision_id": body.decision_id,
+            "asset_id": decision["asset"],
+            "action": decision["action"],
+            "status": body.status,
+            "output_hash": body.output_hash,
+            "error_code": body.error_code,
+            "duration_ms": body.duration_ms,
+        })
+    return {"receipt_id": receipt_id, "decision_id": body.decision_id, "status": body.status, "created_at": created}
 
 
 @router.get("/v2/assurance/overview")
