@@ -57,6 +57,16 @@ class ContractIn(Strict):
         return value.upper() if value else value
 
 
+class InquiryIn(Strict):
+    name: str = Field(min_length=2, max_length=120)
+    company: str = Field(min_length=2, max_length=160)
+    email: str = Field(min_length=6, max_length=254)
+    role: str = Field(min_length=2, max_length=120)
+    workflow: str = Field(min_length=3, max_length=200)
+    challenge: str = Field(min_length=20, max_length=3000)
+    website: str = Field(default="", max_length=200)
+
+
 class ProposalIn(Strict):
     asset_id: str
     action: str = Field(min_length=1, max_length=160)
@@ -231,3 +241,32 @@ def assurance_overview(request: Request, org: str = Depends(tenant)):
         "audit_integrity": verification,
         "assurance_limit": "A valid event hash chain is tamper-evident within this database; it is not an external immutable timestamp or independent audit.",
     }
+
+
+@router.post("/v1/authority/inquiries", status_code=201)
+def create_authority_inquiry(body: InquiryIn, request: Request):
+    if body.website:
+        raise HTTPException(400, "Unable to process enquiry.")
+    # Keep the public intake minimal. Sensitive technical details and credentials
+    # are explicitly discouraged on the public form.
+    s = store(request)
+    with s.db() as c:
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS authority_inquiries(
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                company TEXT NOT NULL,
+                email TEXT NOT NULL,
+                role TEXT NOT NULL,
+                workflow TEXT NOT NULL,
+                challenge TEXT NOT NULL,
+                created TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'new'
+            )
+        """)
+        inquiry_id = ident("inq")
+        c.execute(
+            "INSERT INTO authority_inquiries(id,name,company,email,role,workflow,challenge,created) VALUES(?,?,?,?,?,?,?,?)",
+            (inquiry_id, body.name, body.company, body.email, body.role, body.workflow, body.challenge, utc()),
+        )
+    return {"received": True, "inquiry_id": inquiry_id}
