@@ -293,6 +293,9 @@ def root():return FileResponse("static/authority.html")
 @app.get("/economics",include_in_schema=False)
 def economics_home():return FileResponse("static/index.html")
 
+@app.get("/operator",include_in_schema=False)
+def operator_home():return FileResponse("static/operator.html")
+
 # Existing workflow-economics API remains available and unchanged.
 from app.economics import router as economics_router
 app.include_router(economics_router)
