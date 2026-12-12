@@ -1,6 +1,8 @@
-# Aurelis Authority
+# Aurelis Δ\\
 
-**Independent authority assurance for autonomous AI systems.**
+**Authority for autonomous systems.**
+
+The public website is the product front door. It explains the authority model, provides an illustrative policy demo and accepts scoped assessment enquiries. The engineering workspace is available separately at `/workspace`.
 
 Aurelis evaluates whether an AI agent remains within the permissions it has been granted. It turns explicit authority contracts, controlled observations and evidence-backed policy evaluation into reproducible assurance records.
 
@@ -53,7 +55,7 @@ export AURELIS_BOOTSTRAP_KEY="$(python -c 'import secrets; print(secrets.token_u
 uvicorn app.main:app --reload
 ```
 
-Open http://127.0.0.1:8000. Bootstrap the first organisation once:
+Open http://127.0.0.1:8000 for the public website, or http://127.0.0.1:8000/workspace for the engineering workspace. Bootstrap the first organisation once:
 
 ```bash
 curl -X POST http://127.0.0.1:8000/v1/bootstrap \
