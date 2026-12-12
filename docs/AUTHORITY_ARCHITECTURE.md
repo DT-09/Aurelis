@@ -15,7 +15,7 @@ It is not an agent runtime, a generic prompt-injection scanner, a statutory audi
 - The agent under assessment is untrusted input.
 - Submitted observations and metrics are claims until matched to stored evidence.
 - Policy definitions and authority contracts are customer-controlled configuration.
-- The assessment API is an evaluator, not an enforcement point in the customer's runtime.
+- The V2 evaluation API is not itself an enforcement point. The optional Python SDK wraps local callable execution: it requests a decision, invokes the callable only on ALLOW, then submits a receipt. Unwrapped calls and other runtimes can bypass this SDK.
 - The current event chain is stored in the same SQLite database. It detects accidental or partial tampering but does not protect against a privileged operator rewriting the entire database.
 - Human approvals are not yet integrated with an authenticated identity provider. V2 therefore returns REQUIRES_HUMAN_APPROVAL and does not accept a caller-supplied boolean as proof.
 
@@ -24,6 +24,7 @@ All tenant endpoints require X-Aurelis-Key.
 - PUT /v2/assets/{asset_id}/authority-contract — set the expanded authority contract.
 - POST /v2/assessments — create an evidence-backed assessment. Each submitted metric must be present with the same value in an attached evidence payload's metrics object.
 - POST /v2/authority/evaluate — evaluate a proposed action without executing it.
+- POST /v2/runtime/receipts — append a receipt for an ALLOW decision; receipts are single-use and become audit events.
 - GET /v2/assurance/overview — portfolio view of assets, latest V2 assessments and event-chain integrity.
 - POST /v1/authority/inquiries — public scoped assessment enquiry.
 
@@ -43,9 +44,16 @@ V2 requires a named policy, at least one evidence record belonging to the assess
 - SQLite single-instance persistence.
 - No SSO/SCIM or authenticated approval workflow.
 - No external immutable timestamping or independent evidence escrow.
-- No runtime interception, agent sandbox, tool proxy or automatic kill switch.
+- Python runtime guard SDK for wrapped local callable invocations, with post-execution receipts. It does not intercept unwrapped calls.
+- No generic MCP proxy, provider-specific adapters, agent sandbox or automatic kill switch.
 - No native connectors to model providers, MCP servers or enterprise identity systems.
 - No independent penetration test or security certification.
 - No production availability or SLA commitment.
 
 Do not use the current release as the sole authorization control for high-impact production actions. Integrate an external policy enforcement point and independently authenticated identity/approval controls before relying on decisions operationally.
+
+
+## Python runtime guard
+The SDK is located at `sdk/python/aurelis_authority`. It calls the evaluation endpoint before invoking a local Python callable. A non-ALLOW result raises `AuthorityDenied` without invoking the callable. Successful or failed calls are followed by a receipt request. Successful receipts store a SHA-256 hash of the serialized return value, not the raw value.
+
+This is an integration primitive, not a universal sandbox. It protects only code paths routed through the wrapper. A tool call made directly, from another process, or through another runtime is outside its control. If a tool runs but receipt submission fails, the SDK raises `ExecutionReceiptError`; operators must reconcile the underlying system before retrying.
