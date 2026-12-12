@@ -290,6 +290,9 @@ app.mount("/console",StaticFiles(directory="static",html=True),name="console")
 @app.get("/",include_in_schema=False)
 def root():return FileResponse("static/authority.html")
 
+@app.get("/workspace",include_in_schema=False)
+def authority_workspace():return FileResponse("static/workspace.html")
+
 @app.get("/economics",include_in_schema=False)
 def economics_home():return FileResponse("static/index.html")
 
