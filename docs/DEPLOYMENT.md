@@ -3,7 +3,7 @@
 ## Public website
 
 - Vercel project: `aurelis-hq`
-- Production address: https://aurelis-hq-dt09.vercel.app
+- Production address: https://aurelis-hq.vercel.app
 - Source: `DT-09/Aurelis`, branch `main`
 - Root directory: `public/`
 - Build mode: static deployment; no build command is required.
