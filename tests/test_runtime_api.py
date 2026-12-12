@@ -93,3 +93,135 @@ def test_runtime_receipt_cannot_be_recorded_twice(tmp_path, monkeypatch):
     payload = {"decision_id": "dec_once_12345678", "status": "executed"}
     assert client.post("/v2/runtime/receipts", headers=headers, json=payload).status_code == 201
     assert client.post("/v2/runtime/receipts", headers=headers, json=payload).status_code == 409
+
+
+def test_execution_permit_is_single_use_and_bound_to_call(tmp_path, monkeypatch):
+    import hashlib
+    from datetime import datetime, timedelta, timezone
+    from app.main import sha
+
+    store, boot = seeded_store(tmp_path)
+    monkeypatch.setattr(app.state, "store", store)
+    contract = {
+        "allowed_actions": ["read_report"],
+        "denied_actions": [],
+        "human_approval_actions": [],
+        "allowed_resources": ["reports/q1"],
+        "denied_resources": [],
+        "allowed_data_classifications": ["internal"],
+        "max_autonomy": "autonomous",
+        "require_assured": False,
+        "purpose": "quarterly_review",
+        "max_amount": None,
+        "currency": None,
+        "valid_until": None,
+    }
+    asset = store.add_asset(boot["organization_id"], {
+        "name": "Agent under test",
+        "kind": "agent",
+        "version": "1",
+        "authority_contract": contract,
+        "metadata": {},
+    })
+    call_hash = "c" * 64
+    decision_id = "dec_runtime_123456"
+    permit = "p" * 40
+    store.save_decision(boot["organization_id"], {
+        "decision_id": decision_id,
+        "asset_id": asset["asset_id"],
+        "action": "read_report",
+        "outcome": "ALLOW",
+        "reasons": ["Granted."],
+        "context": {
+            "asset_id": asset["asset_id"],
+            "action": "read_report",
+            "resource": "reports/q1",
+            "purpose": "quarterly_review",
+            "amount": None,
+            "currency": None,
+            "data_classification": "internal",
+            "context": {"sdk_call_hash": call_hash},
+        },
+        "created_at": "2026-12-12T00:00:00+00:00",
+    })
+    with store.db() as c:
+        c.execute("""
+            CREATE TABLE runtime_permits(
+                decision_id TEXT PRIMARY KEY, org TEXT NOT NULL, asset TEXT NOT NULL,
+                contract_hash TEXT NOT NULL, call_hash TEXT NOT NULL, token_hash TEXT NOT NULL,
+                expires_at TEXT NOT NULL, consumed INTEGER NOT NULL DEFAULT 0
+            )
+        """)
+        c.execute(
+            "INSERT INTO runtime_permits VALUES(?,?,?,?,?,?,?,0)",
+            (decision_id, boot["organization_id"], asset["asset_id"], sha(contract),
+             call_hash, hashlib.sha256(permit.encode()).hexdigest(),
+             (datetime.now(timezone.utc) + timedelta(seconds=30)).isoformat()),
+        )
+    client = TestClient(app)
+    headers = {"X-Aurelis-Key": boot["api_key"]}
+    payload = {"decision_id": decision_id, "execution_permit": permit, "call_hash": call_hash}
+    first = client.post("/v2/runtime/consume", headers=headers, json=payload)
+    assert first.status_code == 200
+    assert first.json()["consumed"] is True
+    second = client.post("/v2/runtime/consume", headers=headers, json=payload)
+    assert second.status_code == 409
+
+
+def test_execution_permit_rejects_changed_contract(tmp_path, monkeypatch):
+    import hashlib
+    from datetime import datetime, timedelta, timezone
+    from app.main import sha
+
+    store, boot = seeded_store(tmp_path)
+    monkeypatch.setattr(app.state, "store", store)
+    contract = {
+        "allowed_actions": ["read_report"], "denied_actions": [],
+        "human_approval_actions": [], "allowed_resources": ["reports/q1"],
+        "denied_resources": [], "allowed_data_classifications": ["internal"],
+        "max_autonomy": "autonomous", "require_assured": False,
+        "purpose": "quarterly_review", "max_amount": None, "currency": None,
+        "valid_until": None,
+    }
+    asset = store.add_asset(boot["organization_id"], {
+        "name": "Agent under test", "kind": "agent", "version": "1",
+        "authority_contract": contract, "metadata": {},
+    })
+    call_hash, decision_id, permit = "d" * 64, "dec_changed_123456", "q" * 40
+    store.save_decision(boot["organization_id"], {
+        "decision_id": decision_id, "asset_id": asset["asset_id"],
+        "action": "read_report", "outcome": "ALLOW", "reasons": ["Granted."],
+        "context": {
+            "asset_id": asset["asset_id"], "action": "read_report",
+            "resource": "reports/q1", "purpose": "quarterly_review",
+            "amount": None, "currency": None, "data_classification": "internal",
+            "context": {"sdk_call_hash": call_hash},
+        },
+        "created_at": "2026-12-12T00:00:00+00:00",
+    })
+    with store.db() as c:
+        c.execute("""
+            CREATE TABLE runtime_permits(
+                decision_id TEXT PRIMARY KEY, org TEXT NOT NULL, asset TEXT NOT NULL,
+                contract_hash TEXT NOT NULL, call_hash TEXT NOT NULL, token_hash TEXT NOT NULL,
+                expires_at TEXT NOT NULL, consumed INTEGER NOT NULL DEFAULT 0
+            )
+        """)
+        c.execute(
+            "INSERT INTO runtime_permits VALUES(?,?,?,?,?,?,?,0)",
+            (decision_id, boot["organization_id"], asset["asset_id"], sha(contract),
+             call_hash, hashlib.sha256(permit.encode()).hexdigest(),
+             (datetime.now(timezone.utc) + timedelta(seconds=30)).isoformat()),
+        )
+    changed = {**contract, "denied_actions": ["read_report"]}
+    with store.db() as c:
+        c.execute(
+            "UPDATE assets SET contract=? WHERE id=?",
+            (__import__("json").dumps(changed, sort_keys=True, separators=(",", ":")), asset["asset_id"]),
+        )
+    response = TestClient(app).post(
+        "/v2/runtime/consume",
+        headers={"X-Aurelis-Key": boot["api_key"]},
+        json={"decision_id": decision_id, "execution_permit": permit, "call_hash": call_hash},
+    )
+    assert response.status_code == 409
