@@ -2,15 +2,15 @@
 
 ## Public website
 
-- Vercel project: `aurelis`
-- Production address: https://aurelis-dt09.vercel.app
+- Vercel project: `aurelis-hq`
+- Production address: https://aurelis-hq-dt09.vercel.app
 - Source: `DT-09/Aurelis`, branch `main`
 - Root directory: `public/`
 - Build mode: static deployment; no build command is required.
 - Public entrypoint: `public/index.html`
 - Same-origin enquiry proxy: `public/api/inquiries.js`
 
-The public site uses a custom SVG brand mark, a responsive editorial layout, product-specific explanation, an interactive local policy simulator, integration guidance and an assessment enquiry form. The simulator is illustrative; it does not connect to an agent or execute a tool call.
+The public site uses an equilateral-triangle and equal-length diagonal SVG mark, an editorial product narrative, interactive authority console, four-case local policy simulator, audience and use-case sections, assessment workflow, deliverables, SDK integration guidance and an assessment enquiry form. The simulator is illustrative; it does not connect to an agent or execute a tool call.
 
 ## Enquiry intake and operator inbox
 
