@@ -1,29 +1,33 @@
 # Aurelis architecture
 
-Aurelis is an enterprise AI workflow economics and value infrastructure layer. It reconciles explicitly ingested workflow delivery costs with operational outcomes and evidence-backed value.
+## Product
+Aurelis is an AI agent authority assurance and runtime-control platform. It defines explicit authority contracts, evaluates proposed actions deterministically, gates covered Python tool calls with short-lived permits and records execution receipts.
 
-## Product flow
+The existing workflow-economics module is preserved as a separate legacy surface at `/economics`.
 
-1. **Workflow registry** — tenant-owned workflow, purpose, accountable owner and reporting currency.
-2. **Cost ledger** — source-linked model inference, compute, tooling, human review, rework and other cost records.
-3. **Outcome ledger** — successful and failed work, first-pass success and value classification.
-4. **Economics engine** — deterministic fully loaded cost per success, first-pass success rate, verified net value and verified ROI.
-5. **Evidence and audit** — idempotency keys, source references and the existing tenant-scoped hash-linked event history.
-6. **Portfolio reporting** — workflow-level economics; currencies remain separate.
+## Request and execution path
+1. **Agent registry** — identifies the agent, owner, version and purpose.
+2. **Authority contract** — defines grants, denials, resource boundaries, purpose, data classifications, approval requirements, autonomy ceiling and expiry.
+3. **V2 evaluator** — evaluates proposed actions with default-deny semantics and checks that required assurance is current for the exact contract hash.
+4. **Permit issuance** — for SDK calls, issues a short-lived single-use permit bound to the decision, contract hash and call-argument hash.
+5. **Permit consumption** — validates the permit and rechecks the current contract and assurance before the SDK invokes the local callable.
+6. **Execution receipt** — records success or failure and appends an event to the tenant-scoped hash-linked audit history.
+7. **Assurance overview** — presents registered assets, current assessments and audit-chain integrity.
 
-## Calculation semantics
+## Trust boundaries
+- The agent and all submitted observations are untrusted.
+- The evaluator is separate from the agent's reasoning process.
+- The Python SDK only protects calls routed through its wrapper. Unwrapped calls and other runtimes can bypass it.
+- A tool may have executed even if receipt submission later fails. Operators must reconcile state before retrying.
+- The audit chain is stored in the same SQLite database and is not an externally immutable evidence anchor.
 
-- Fully loaded cost is the sum of cost records explicitly ingested for the workflow and period.
-- Cost per successful outcome is total recorded cost divided by successful outcomes.
-- First-pass success rate is successful outcomes marked first-pass divided by successful outcomes.
-- Verified value includes only successful outcomes whose value status is `verified`.
-- Verified ROI is (verified value - total recorded cost) / total recorded cost. It is not returned when there is no cost or no verified value.
-- Estimated value is shown separately and never included in verified ROI.
-- Costs and outcomes must use the workflow reporting currency.
-- Duplicate idempotency keys do not create duplicate records.
+## Current implementation limits
+- SQLite single-instance persistence.
+- No generic MCP proxy or provider-specific agent adapters.
+- No authenticated human-approval workflow, SSO/SCIM or fine-grained RBAC.
+- No sandbox, universal interception or automatic kill switch.
+- No external immutable timestamping or independent evidence escrow.
+- No rate limiting or independent security review.
+- No verified production deployment or availability SLA.
 
-## Trust boundaries and limitations
-
-Aurelis calculates from the records supplied. It cannot infer costs or outcomes from systems that have not been connected. The current release has API-based ingestion; native enterprise connectors are not yet included. The API uses the existing tenant key model and SQLite persistence, which is a single-instance evaluation boundary. SSO/SCIM, fine-grained RBAC, external immutable audit anchoring, multi-region availability and independent security review are not claimed.
-
-Aurelis is not an accounting system, statutory audit opinion, compliance certification or autonomous financial decision-maker. Customer-approved evidence rules are required before value is classified as verified.
+Do not use the current release as the sole control for high-impact production operations. A customer must test every relevant execution path and deploy the service with appropriate TLS, access controls, backups, monitoring and operational procedures.
