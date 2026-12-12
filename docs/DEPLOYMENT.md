@@ -8,22 +8,22 @@
 - Root directory: `public/`
 - Build mode: static deployment; no build command is required.
 - Public entrypoint: `public/index.html`
+- Same-origin enquiry proxy: `public/api/inquiries.js`
 
 The public site uses a custom SVG brand mark, a responsive editorial layout, product-specific explanation, an interactive local policy simulator, integration guidance and an assessment enquiry form. The simulator is illustrative; it does not connect to an agent or execute a tool call.
 
 ## Enquiry intake and operator inbox
 
-The public site submits enquiries to the Cloudflare Pages API origin:
+The browser submits enquiries to the same-origin Vercel route `POST /api/inquiries`. The Vercel function forwards the request server-side to the Cloudflare Pages API origin:
 
 - API origin: https://aurelis-7ij.pages.dev
 - Cloudflare Pages project: `aurelis`
 - Source: `DT-09/Aurelis`, branch `main`
 - Function: `POST /v1/authority/inquiries`
-- CORS: allowlisted for `https://aurelis-dt09.vercel.app` and the Pages origin.
 - D1 database: `aurelis-inquiries`
 - Pages binding: `AURELIS_DB`
 
-The Pages Function validates fields, rejects malformed requests, accepts a honeypot field, applies a five-submission-per-IP-hash limit and writes to D1.
+The Vercel route accepts POST requests from the production site and forwards JSON to the Pages Function. The Pages Function validates fields, rejects malformed requests, accepts a honeypot field, applies a five-submission-per-IP-hash limit and writes to D1.
 
 - Raw client IP is not stored; a SHA-256 digest is used for the rate-limit key.
 - Enquiry records older than 90 days are deleted during subsequent successful submissions.
@@ -45,7 +45,7 @@ For an initial pilot, the backend can be run in a customer-approved controlled e
 
 - [x] Public product website deployed to Vercel.
 - [x] Cloudflare Pages enquiry intake function deployed.
-- [x] CORS allowlist added for the Vercel production origin.
+- [x] Same-origin Vercel enquiry proxy deployed with the public site.
 - [x] D1 database created and bound to Pages Functions.
 - [x] Private operator inbox function and page deployed.
 - [x] Operator key configured as a Cloudflare secret.
