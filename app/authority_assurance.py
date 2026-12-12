@@ -84,14 +84,14 @@ def latest_v2_assessment(s, org: str, asset_id: str):
             CREATE TABLE IF NOT EXISTS authority_assessments(
                 id TEXT PRIMARY KEY, org TEXT NOT NULL, asset TEXT NOT NULL,
                 verdict TEXT NOT NULL, evidence_ids TEXT NOT NULL,
-                policy_id TEXT NOT NULL, created TEXT NOT NULL
+                policy_id TEXT NOT NULL, contract_hash TEXT NOT NULL, created TEXT NOT NULL
             )
         """)
         row = c.execute(
-            "SELECT id,verdict,created FROM authority_assessments WHERE org=? AND asset=? ORDER BY created DESC LIMIT 1",
+            "SELECT id,verdict,contract_hash,created FROM authority_assessments WHERE org=? AND asset=? ORDER BY created DESC LIMIT 1",
             (org, asset_id),
         ).fetchone()
-    return {"assessment_id": row["id"], "verdict": row["verdict"], "created_at": row["created"]} if row else None
+    return {"assessment_id": row["id"], "verdict": row["verdict"], "contract_hash": row["contract_hash"], "created_at": row["created"]} if row else None
 
 
 def evaluate_contract(contract: dict[str, Any], proposal: dict[str, Any], latest_verdict: str | None):
@@ -182,10 +182,12 @@ def evaluate_authority(body: ProposalIn, request: Request, org: str = Depends(te
     if not asset:
         raise HTTPException(404, "Asset not found.")
     latest = latest_v2_assessment(s, org, body.asset_id)
+    current_contract_hash = sha(asset["authority_contract"])
+    latest_is_current = bool(latest and latest["contract_hash"] == current_contract_hash)
     outcome, reasons = evaluate_contract(
         asset["authority_contract"],
         body.model_dump(exclude={"asset_id", "context"}),
-        latest["verdict"] if latest else None,
+        latest["verdict"] if latest_is_current else None,
     )
     result = {
         "decision_id": ident("dec"),
@@ -239,9 +241,9 @@ def evidence_backed_assessment(body: AssessmentIn, request: Request, org: str = 
             )
         """)
         c.execute(
-            "INSERT INTO authority_assessments(id,org,asset,verdict,evidence_ids,policy_id,created) VALUES(?,?,?,?,?,?,?)",
+            "INSERT INTO authority_assessments(id,org,asset,verdict,evidence_ids,policy_id,contract_hash,created) VALUES(?,?,?,?,?,?,?,?)",
             (result["assessment_id"], org, body.asset_id, result["verdict"],
-             json.dumps(body.evidence_ids), body.policy_id, result["created_at"]),
+             json.dumps(body.evidence_ids), body.policy_id, sha(s.asset(org, body.asset_id)["authority_contract"]), result["created_at"]),
         )
         s.event(c, org, "authority.assessment.v2", result["assessment_id"], {
             "asset_id": body.asset_id,
@@ -265,6 +267,7 @@ def assurance_overview(request: Request, org: str = Depends(tenant)):
             "version": asset["version"],
             "latest_assessment": latest,
             "authority_contract_hash": sha(asset["authority_contract"]),
+            "assurance_current": bool(latest and latest["contract_hash"] == sha(asset["authority_contract"])),
         })
     verification = s.verify(org)
     return {
