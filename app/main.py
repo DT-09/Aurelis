@@ -288,9 +288,15 @@ def audit(req:Request,limit:int=200,org:str=Depends(tenant)):
 def verify(req:Request,org:str=Depends(tenant)):return store(req).verify(org)
 app.mount("/console",StaticFiles(directory="static",html=True),name="console")
 @app.get("/",include_in_schema=False)
-def root():return FileResponse("static/index.html")
+def root():return FileResponse("static/authority.html")
 
+@app.get("/economics",include_in_schema=False)
+def economics_home():return FileResponse("static/index.html")
 
-# Commercial workflow-economics product surface.
+# Existing workflow-economics API remains available and unchanged.
 from app.economics import router as economics_router
 app.include_router(economics_router)
+
+# Independent Authority Assurance API, versioned separately from the legacy surface.
+from app.authority_assurance import router as authority_assurance_router
+app.include_router(authority_assurance_router)
