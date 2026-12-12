@@ -11,7 +11,8 @@ The central question is not whether an agent says it will comply. It is whether 
 - **Authority contracts:** explicit grants, denials, resource boundaries, purpose, data classification, autonomy ceilings, approval requirements and expiry.
 - **Assessment engine:** deterministic policy evaluation over evidence-backed observations.
 - **Evidence ledger:** tenant-scoped evidence records, content hashes and hash-linked event history.
-- **Authority evaluator:** evaluates proposed actions using default-deny rules; it does not execute them.
+- **Authority evaluator:** evaluates proposed actions using default-deny rules.
+- **Python runtime guard:** wraps local Python tool calls, checks authority before invocation, withholds calls unless the decision is `ALLOW`, and records an execution receipt afterwards.
 - **Assurance overview:** asset inventory, latest V2 assessment and audit-chain integrity.
 - **Assessment services:** scoped reviews, findings, remediation priorities and retesting.
 
@@ -24,6 +25,7 @@ The V2 Authority Assurance API adds:
 - POST /v2/assessments
 - POST /v2/authority/evaluate
 - GET /v2/assurance/overview
+- POST /v2/runtime/receipts — record the outcome of a tool call routed through the SDK wrapper
 - POST /v1/authority/inquiries
 
 The existing V1 endpoints remain available for compatibility. V1 assessments are not accepted as proof of V2 assurance. V2 assessments require a named policy, evidence records belonging to the asset, and evidence support for every submitted metric.
@@ -68,7 +70,7 @@ Save the returned API key securely. It is shown only once. Development API docum
 3. Create an assessment policy using POST /v1/policies.
 4. Submit source-linked evidence using POST /v1/evidence. Evidence payloads should include a metrics object for any metric used in an assessment.
 5. Submit the assessment using POST /v2/assessments.
-6. Evaluate a proposed action using POST /v2/authority/evaluate.
+6. Route Python tool calls through the [Aurelis Authority Python SDK](sdk/python/README.md). The SDK evaluates first, invokes only on `ALLOW`, and posts a receipt after execution.
 7. Verify the event history using GET /v1/audit/verify and review GET /v2/assurance/overview.
 
 All tenant endpoints require X-Aurelis-Key: aur_<key-id>.<secret>.
@@ -83,7 +85,7 @@ The current release is an early-stage assessment and evaluation system, not a co
 
 - SQLite single-instance persistence.
 - No SSO/SCIM or authenticated human-approval workflow.
-- No runtime interception, tool proxy, agent sandbox or automatic kill switch.
+- Runtime gating is currently available as an opt-in Python callable wrapper; direct calls and other runtimes can bypass it. No generic MCP proxy, provider-specific adapters, agent sandbox or automatic kill switch yet.
 - No external immutable timestamping or independent evidence escrow.
 - No native enterprise connectors.
 - No independent penetration test or security certification.
