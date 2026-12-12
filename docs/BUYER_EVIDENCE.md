@@ -1,58 +1,60 @@
-# Buyer evidence and market references
+# Aurelis Authority — buyer evidence register
 
-Research supports a real enterprise problem category. It does not prove that Aurelis has paying customers or that any specific prospect will buy.
+## Current validation status
 
-## Relevant published evidence
+As of this repository revision:
+- No paying Aurelis Authority customers are documented.
+- No completed buyer interviews are documented in this repository.
+- No willingness-to-pay evidence is documented.
+- No production customer deployment is verified.
+- Product-market fit is not established.
 
-### Capgemini — The cost of intelligence: Governing AI economics in the agentic enterprise (November 2026)
-Survey of 500 C-suite executives at organizations with annual revenue above USD 1 billion, across 10 countries and 13 industries.
-- Nearly three in five organizations exceeded AI budgets; affected organizations averaged 24% over budget.
-- Six in ten lacked an enterprise-wide view of AI costs.
-- Respondents could link 45% of AI spend to verified value.
-- Human oversight and rework were among the least measured factors.
+Do not present the existence of the AI agent security category as proof that customers will buy Aurelis.
 
-Source: https://www.capgemini.com/in-en/wp-content/uploads/sites/18/2026/11/AI_Economics.pdf
+## Buyer hypothesis
 
-### Deloitte — Enterprise AI Enters an ROI Reckoning (29 October 2026)
-- 71% of surveyed companies tracked total AI inference/API spend.
-- 44% tracked per-unit inference cost.
-- 81% reported faster decision-making and execution.
-- The report identifies workforce redesign and governance as constraints on value realization.
+Initial buyer: founder, CTO or head of engineering at a company that builds or deploys Python-based AI agents for business workflows.
 
-Source: https://www.deloitte.com/us/en/about/press-room/enterprise-ai-enters-an-roi-reckoning.html
+Problem hypothesis: the company needs to demonstrate and enforce which tool actions an agent may perform, especially when customers ask about permissions, approvals and unexpected behaviour.
 
-### Deloitte CFO Signals — Q3 2026
-- Only 20% of respondents used advanced AI-specific controls such as token/workload attribution, AI gateways or caching.
-- 40% cited a lack of AI cost governance, processes or policies as a barrier.
-- 38% cited limited timely insight into token usage and unit costs.
-- 74% said their organization typically paused/shut down related usage within several business days to several weeks when cost controls failed.
+## Competitive alternatives to investigate
 
-Source: https://www.deloitte.com/global/en/insights/topics/business-strategy-growth/3q-2026-cfo-signals-survey.html
+During each buyer conversation, establish whether the prospect already uses:
+- application-level allowlists and role-based access control;
+- cloud IAM and workload identity;
+- API gateways or MCP gateways;
+- agent observability and tracing;
+- policy engines such as OPA or Cedar;
+- internal test suites and release gates;
+- manual security reviews or external penetration testing.
 
-### Deloitte European CFO Survey — Autumn 2026
-- 41% of respondents had no formal framework for assessing returns on finance AI.
-- 31% were moving toward outcome-based or longer-term measures of value.
+Aurelis must identify a specific gap in the existing stack. Do not claim that no competitor offers a capability without current, source-backed research.
 
-Source: https://www.deloitte.com/emea/en/our-thinking/european-cfo-survey-autumn-2026.html
+## Interview record template
 
-## What this evidence does and does not establish
+For each interview, record:
+- company and product category;
+- buyer role and technical champion;
+- agent framework and runtime;
+- tools and systems the agent can access;
+- high-impact actions and approval rules;
+- existing controls and vendors;
+- a recent incident, near miss or release blocker;
+- current cost of testing and oversight;
+- buying trigger and procurement requirements;
+- budget owner and budget range;
+- whether a paid pilot was accepted, declined or deferred;
+- exact objections and next action.
 
-It supports urgency around AI cost visibility, cost governance and linking operational activity to financial value. It does not establish:
-- demand for Aurelis specifically;
-- a willingness to pay USD 1,500 for its assessment;
-- product-market fit;
-- a recurring subscription budget;
-- superiority over existing FinOps, observability or consulting providers.
+Do not store customer secrets, credentials, personal data or confidential prompts in this register.
 
-## Competitive test required in buyer conversations
+## Validation thresholds
 
-Ask which tools or internal processes currently cover:
-- provider/API spend;
-- workload or workflow-level attribution;
-- cloud and tooling allocation;
-- human review and rework;
-- outcome quality and successful completion;
-- verified financial value;
-- scale/no-scale decisions.
+Proceed beyond the first pilot only when:
+1. At least 10 qualified conversations are completed.
+2. At least three prospects describe substantially the same costly problem.
+3. At least one prospect pays for a defined assessment.
+4. The assessment produces an outcome the buyer accepts.
+5. The buyer identifies a repeatable reason to pay again.
 
-Aurelis should proceed only where the buyer identifies a material gap not already solved by an incumbent or internal process.
+A recurring subscription requires evidence of ongoing use, a named owner and a recurring budget. A single paid assessment does not establish recurring demand.
