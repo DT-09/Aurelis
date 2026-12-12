@@ -15,7 +15,7 @@ It is not an agent runtime, a generic prompt-injection scanner, a statutory audi
 - The agent under assessment is untrusted input.
 - Submitted observations and metrics are claims until matched to stored evidence.
 - Policy definitions and authority contracts are customer-controlled configuration.
-- The V2 evaluation API is not itself an enforcement point. The optional Python SDK wraps local callable execution: it requests a decision, invokes the callable only on ALLOW, then submits a receipt. Unwrapped calls and other runtimes can bypass this SDK.
+- The V2 evaluation API is not itself an enforcement point. The optional Python SDK wraps local callable execution: it requests a decision, receives a short-lived single-use permit bound to the call hash and contract version, consumes that permit immediately before invoking the callable, then submits a receipt. Unwrapped calls and other runtimes can bypass this SDK.
 - The current event chain is stored in the same SQLite database. It detects accidental or partial tampering but does not protect against a privileged operator rewriting the entire database.
 - Human approvals are not yet integrated with an authenticated identity provider. V2 therefore returns REQUIRES_HUMAN_APPROVAL and does not accept a caller-supplied boolean as proof.
 
@@ -24,7 +24,8 @@ All tenant endpoints require X-Aurelis-Key.
 - PUT /v2/assets/{asset_id}/authority-contract — set the expanded authority contract.
 - POST /v2/assessments — create an evidence-backed assessment. Each submitted metric must be present with the same value in an attached evidence payload's metrics object.
 - POST /v2/authority/evaluate — evaluate a proposed action without executing it.
-- POST /v2/runtime/receipts — append a receipt for an ALLOW decision; receipts are single-use and become audit events.
+- POST /v2/runtime/consume — validate and consume a short-lived, single-use permit bound to the decision, call hash and current contract.
+- POST /v2/runtime/receipts — append a receipt after a consumed ALLOW permit; one receipt per decision.
 - GET /v2/assurance/overview — portfolio view of assets, latest V2 assessments and event-chain integrity.
 - POST /v1/authority/inquiries — public scoped assessment enquiry.
 
