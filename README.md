@@ -1,10 +1,10 @@
 # Aurelis
 
-**Brand mark:** `Δ\\`
+**Brand mark:** `Δ\`
 
 **Authority for autonomous systems.**
 
-The public website is the product front door. It explains the authority model, provides an illustrative policy demo and accepts scoped assessment enquiries. The engineering workspace is available separately at `/workspace`.
+The public website is the product front door. It explains the authority model, provides an illustrative policy demo and accepts scoped assessment enquiries. The technical workspace is served at `/workspace` only when the FastAPI application is running in a local or private deployment; it is not part of the public Pages site.
 
 Aurelis evaluates whether an AI agent remains within the permissions it has been granted. It turns explicit authority contracts, controlled observations and evidence-backed policy evaluation into reproducible assurance records.
 
