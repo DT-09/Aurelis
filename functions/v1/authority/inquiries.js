@@ -26,7 +26,7 @@ const json = (request, body, status = 200) => new Response(JSON.stringify(body),
 });
 
 const clean = (value, max) => typeof value === "string"
-  ? value.trim().replace(/\\s+/g, " ").slice(0, max)
+  ? value.trim().replace(/\s+/g, " ").slice(0, max)
   : "";
 
 async function digest(value) {
@@ -60,7 +60,7 @@ export async function onRequestPost({ request, env }) {
   };
   if (item.name.length < 2 || item.company.length < 2 || item.role.length < 2 ||
       item.workflow.length < 3 || item.challenge.length < 20 ||
-      !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(item.email)) {
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item.email)) {
     return json(request, { detail: "Please complete all required fields with valid information." }, 422);
   }
 
