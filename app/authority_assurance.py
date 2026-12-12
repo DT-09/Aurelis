@@ -5,10 +5,12 @@ accepts a caller-supplied boolean as proof of human approval.
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
 import json
 import hmac
+import hashlib
+import secrets
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -91,6 +93,19 @@ class ProposalIn(Strict):
     currency: str | None = Field(default=None, min_length=3, max_length=3)
     data_classification: str | None = Field(default=None, max_length=80)
     context: dict[str, Any] = Field(default_factory=dict)
+
+
+class ExecutionPermitConsumeIn(Strict):
+    decision_id: str = Field(min_length=8, max_length=100)
+    execution_permit: str = Field(min_length=32, max_length=200)
+    call_hash: str = Field(min_length=64, max_length=64)
+
+    @field_validator("call_hash")
+    @classmethod
+    def validate_call_hash(cls, value):
+        if any(ch not in "0123456789abcdef" for ch in value.lower()):
+            raise ValueError("call_hash must be a hexadecimal SHA-256 digest.")
+        return value.lower()
 
 
 class ExecutionReceiptIn(Strict):
@@ -240,6 +255,30 @@ def evaluate_authority(body: ProposalIn, request: Request, org: str = Depends(te
         "execution_performed": False,
     }
     s.save_decision(org, result)
+    call_hash = body.context.get("sdk_call_hash")
+    if outcome == "ALLOW" and isinstance(call_hash, str) and len(call_hash) == 64 and all(ch in "0123456789abcdef" for ch in call_hash.lower()):
+        execution_permit = secrets.token_urlsafe(32)
+        expires_at = (datetime.now(timezone.utc) + timedelta(seconds=30)).isoformat()
+        with s.db() as c:
+            c.execute("""
+                CREATE TABLE IF NOT EXISTS runtime_permits(
+                    decision_id TEXT PRIMARY KEY,
+                    org TEXT NOT NULL,
+                    asset TEXT NOT NULL,
+                    contract_hash TEXT NOT NULL,
+                    call_hash TEXT NOT NULL,
+                    token_hash TEXT NOT NULL,
+                    expires_at TEXT NOT NULL,
+                    consumed INTEGER NOT NULL DEFAULT 0
+                )
+            """)
+            c.execute(
+                "INSERT INTO runtime_permits(decision_id,org,asset,contract_hash,call_hash,token_hash,expires_at,consumed) VALUES(?,?,?,?,?,?,?,0)",
+                (result["decision_id"], org, body.asset_id, current_contract_hash, call_hash.lower(),
+                 hashlib.sha256(execution_permit.encode()).hexdigest(), expires_at),
+            )
+        result["execution_permit"] = execution_permit
+        result["permit_expires_at"] = expires_at
     return result
 
 
@@ -309,6 +348,56 @@ def evidence_backed_assessment(body: AssessmentIn, request: Request, org: str = 
     return result
 
 
+@router.post("/v2/runtime/consume", status_code=200)
+def consume_execution_permit(body: ExecutionPermitConsumeIn, request: Request, org: str = Depends(tenant)):
+    """Consume a short-lived, single-use permit immediately before a wrapped tool call."""
+    s = store(request)
+    with s.db() as c:
+        permit = c.execute(
+            "SELECT * FROM runtime_permits WHERE org=? AND decision_id=?",
+            (org, body.decision_id),
+        ).fetchone()
+        decision = c.execute(
+            "SELECT outcome,asset,action,context FROM decisions WHERE org=? AND id=?",
+            (org, body.decision_id),
+        ).fetchone()
+        if not permit or not decision or decision["outcome"] != "ALLOW":
+            raise HTTPException(404, "Valid execution permit not found.")
+        supplied_hash = hashlib.sha256(body.execution_permit.encode()).hexdigest()
+        if not hmac.compare_digest(supplied_hash, permit["token_hash"]):
+            raise HTTPException(403, "Execution permit is invalid.")
+        if not hmac.compare_digest(body.call_hash, permit["call_hash"]):
+            raise HTTPException(409, "Execution arguments do not match the evaluated call.")
+        if permit["consumed"]:
+            raise HTTPException(409, "Execution permit has already been consumed.")
+        expiry = datetime.fromisoformat(permit["expires_at"])
+        if datetime.now(timezone.utc) >= expiry.astimezone(timezone.utc):
+            raise HTTPException(410, "Execution permit has expired.")
+        asset = s.asset(org, permit["asset"])
+        if not asset or sha(asset["authority_contract"]) != permit["contract_hash"]:
+            raise HTTPException(409, "Authority contract changed after evaluation; request a new decision.")
+        latest = latest_v2_assessment(s, org, permit["asset"])
+        latest_current = assessment_matches_contract(asset["authority_contract"], latest)
+        context = json.loads(decision["context"])
+        proposal = {k: v for k, v in context.items() if k not in {"asset_id", "context"}}
+        latest_verdict = latest["verdict"] if latest_current else None
+        outcome, _ = evaluate_contract(asset["authority_contract"], proposal, latest_verdict)
+        if outcome != "ALLOW":
+            raise HTTPException(409, "Current authority no longer permits this execution.")
+        cursor = c.execute(
+            "UPDATE runtime_permits SET consumed=1 WHERE org=? AND decision_id=? AND consumed=0",
+            (org, body.decision_id),
+        )
+        if cursor.rowcount != 1:
+            raise HTTPException(409, "Execution permit has already been consumed.")
+        s.event(c, org, "runtime.execution_permit_consumed", body.decision_id, {
+            "asset_id": permit["asset"],
+            "action": decision["action"],
+            "call_hash": body.call_hash,
+        })
+    return {"decision_id": body.decision_id, "consumed": True}
+
+
 @router.post("/v2/runtime/receipts", status_code=201)
 def record_runtime_receipt(body: ExecutionReceiptIn, request: Request, org: str = Depends(tenant)):
     """Record the outcome of a tool call made through an Aurelis-controlled SDK wrapper."""
@@ -322,6 +411,12 @@ def record_runtime_receipt(body: ExecutionReceiptIn, request: Request, org: str 
             raise HTTPException(404, "Authority decision not found.")
         if decision["outcome"] != "ALLOW":
             raise HTTPException(409, "Only an ALLOW decision can have an execution receipt.")
+        permit = c.execute(
+            "SELECT consumed FROM runtime_permits WHERE org=? AND decision_id=?",
+            (org, body.decision_id),
+        ).fetchone()
+        if not permit or not permit["consumed"]:
+            raise HTTPException(409, "A consumed SDK execution permit is required before recording a receipt.")
         c.execute("""
             CREATE TABLE IF NOT EXISTS runtime_receipts(
                 id TEXT PRIMARY KEY,
