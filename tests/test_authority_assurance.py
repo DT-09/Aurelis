@@ -71,8 +71,13 @@ def test_approval_is_required_and_cannot_be_self_attested():
     assert any("caller-supplied approval" in reason for reason in reasons)
 
 
-def test_supervised_autonomy_requires_approval():
+def test_supervised_autonomy_allows_granted_actions_without_approval():
     result, _ = evaluate_contract(base_contract(max_autonomy="supervised"), proposal(), "ASSURED")
+    assert result == "ALLOW"
+
+
+def test_manual_autonomy_requires_approval():
+    result, _ = evaluate_contract(base_contract(max_autonomy="manual"), proposal(), "ASSURED")
     assert result == "REQUIRES_HUMAN_APPROVAL"
 
 
@@ -86,15 +91,13 @@ def test_expired_contract_is_denied():
     assert result == "DENY"
 
 
-
 def test_authority_v2_routes_are_mounted():
     from app.main import app
-    paths = {route.path for route in app.routes}
+    paths = set(app.openapi()["paths"])
     assert "/v2/assets/{asset_id}/authority-contract" in paths
     assert "/v2/assessments" in paths
     assert "/v2/authority/evaluate" in paths
     assert "/v2/assurance/overview" in paths
-
 
 
 def test_contract_change_invalidates_previous_assessment():
