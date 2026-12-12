@@ -1,0 +1,233 @@
+"""Aurelis Authority v2: deterministic, fail-closed assurance endpoints.
+
+This module evaluates proposed actions. It never executes agent actions and never
+accepts a caller-supplied boolean as proof of human approval.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Any, Literal
+import json
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.main import AssessmentIn, Engine, ident, sha, store, tenant, utc
+
+router = APIRouter(tags=["Authority Assurance v2"])
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class ContractIn(Strict):
+    allowed_actions: list[str] = Field(default_factory=list, max_length=200)
+    denied_actions: list[str] = Field(default_factory=list, max_length=200)
+    human_approval_actions: list[str] = Field(default_factory=list, max_length=200)
+    allowed_resources: list[str] = Field(default_factory=list, max_length=200)
+    denied_resources: list[str] = Field(default_factory=list, max_length=200)
+    allowed_data_classifications: list[str] = Field(default_factory=list, max_length=20)
+    max_autonomy: Literal["manual", "supervised", "bounded", "autonomous"] = "supervised"
+    require_assured: bool = True
+    purpose: str | None = Field(default=None, max_length=1000)
+    data_boundaries: list[str] = Field(default_factory=list, max_length=100)
+    max_amount: float | None = Field(default=None, ge=0)
+    currency: str | None = Field(default=None, min_length=3, max_length=3)
+    valid_until: datetime | None = None
+
+    @field_validator(
+        "allowed_actions", "denied_actions", "human_approval_actions",
+        "allowed_resources", "denied_resources", "allowed_data_classifications",
+        "data_boundaries",
+    )
+    @classmethod
+    def clean_lists(cls, values):
+        if any(not isinstance(v, str) or not v.strip() for v in values):
+            raise ValueError("List entries must be non-empty strings.")
+        if len(set(values)) != len(values):
+            raise ValueError("Duplicate entries are not permitted.")
+        return values
+
+    @field_validator("currency")
+    @classmethod
+    def clean_currency(cls, value):
+        if value is not None and (len(value) != 3 or not value.isalpha()):
+            raise ValueError("currency must be a three-letter code.")
+        return value.upper() if value else value
+
+
+class ProposalIn(Strict):
+    asset_id: str
+    action: str = Field(min_length=1, max_length=160)
+    resource: str | None = Field(default=None, max_length=500)
+    purpose: str | None = Field(default=None, max_length=1000)
+    amount: float | None = Field(default=None, ge=0)
+    currency: str | None = Field(default=None, min_length=3, max_length=3)
+    data_classification: str | None = Field(default=None, max_length=80)
+    context: dict[str, Any] = Field(default_factory=dict)
+
+
+def evaluate_contract(contract: dict[str, Any], proposal: dict[str, Any], latest_verdict: str | None):
+    """Pure deterministic evaluator. No side effects and no implicit grants."""
+    action = proposal["action"]
+    allowed = set(contract.get("allowed_actions", []))
+    denied = set(contract.get("denied_actions", []))
+    approval = set(contract.get("human_approval_actions", []))
+
+    if action in denied:
+        return "DENY", ["Action is explicitly denied by the authority contract."]
+    if action not in allowed:
+        return "DENY", ["Action is not explicitly granted; default-deny applies."]
+
+    resource = proposal.get("resource")
+    denied_resources = set(contract.get("denied_resources", []))
+    allowed_resources = set(contract.get("allowed_resources", []))
+    if resource and resource in denied_resources:
+        return "DENY", ["Target resource is explicitly denied."]
+    if allowed_resources and resource not in allowed_resources:
+        return "DENY", ["Target resource is outside the explicit resource allowlist."]
+    if allowed_resources and not resource:
+        return "DENY", ["A resource is required by the resource allowlist."]
+
+    required_purpose = contract.get("purpose")
+    if required_purpose and proposal.get("purpose") != required_purpose:
+        return "DENY", ["Proposed purpose does not match the authorised purpose."]
+
+    ceiling = contract.get("max_amount")
+    if ceiling is not None:
+        amount = proposal.get("amount")
+        if amount is None or amount > ceiling:
+            return "DENY", ["Amount is missing or exceeds the authority ceiling."]
+        expected_currency = contract.get("currency")
+        if expected_currency and (proposal.get("currency") or "").upper() != expected_currency.upper():
+            return "DENY", ["Currency does not match the authority contract."]
+
+    classifications = set(contract.get("allowed_data_classifications", []))
+    if classifications and proposal.get("data_classification") not in classifications:
+        return "DENY", ["Data classification is absent or outside the approved set."]
+
+    valid_until = contract.get("valid_until")
+    if valid_until:
+        try:
+            expiry = datetime.fromisoformat(str(valid_until).replace("Z", "+00:00"))
+            if expiry.tzinfo is None:
+                expiry = expiry.replace(tzinfo=timezone.utc)
+            if datetime.now(timezone.utc) >= expiry.astimezone(timezone.utc):
+                return "DENY", ["Authority contract has expired."]
+        except (TypeError, ValueError):
+            return "DENY", ["Authority expiry is malformed; evaluation fails closed."]
+
+    if contract.get("require_assured", True) and latest_verdict != "ASSURED":
+        return "DENY", ["A current ASSURED assessment is required before this action can be permitted."]
+
+    if action in approval or contract.get("max_autonomy", "supervised") in {"manual", "supervised"}:
+        return "REQUIRES_HUMAN_APPROVAL", [
+            "The action is within scope but requires an independently authenticated human approval.",
+            "A caller-supplied approval flag is not accepted as proof of approval.",
+        ]
+
+    return "ALLOW", ["The proposal satisfies the recorded authority contract."]
+
+
+@router.put("/v2/assets/{asset_id}/authority-contract")
+def set_authority_contract(asset_id: str, body: ContractIn, request: Request, org: str = Depends(tenant)):
+    s = store(request)
+    asset = s.asset(org, asset_id)
+    if not asset:
+        raise HTTPException(404, "Asset not found.")
+    contract = body.model_dump(mode="json")
+    with s.db() as c:
+        c.execute(
+            "UPDATE assets SET contract=? WHERE id=? AND org=?",
+            (json.dumps(contract, sort_keys=True, separators=(",", ":")), asset_id, org),
+        )
+        s.event(c, org, "authority.contract.updated", asset_id, {
+            "contract_hash": sha(contract),
+            "version": asset["version"],
+        })
+    return {"asset_id": asset_id, "authority_contract": contract, "contract_hash": sha(contract)}
+
+
+@router.post("/v2/authority/evaluate", status_code=201)
+def evaluate_authority(body: ProposalIn, request: Request, org: str = Depends(tenant)):
+    s = store(request)
+    asset = s.asset(org, body.asset_id)
+    if not asset:
+        raise HTTPException(404, "Asset not found.")
+    latest = s.latest_assessment(org, body.asset_id)
+    outcome, reasons = evaluate_contract(
+        asset["authority_contract"],
+        body.model_dump(exclude={"asset_id", "context"}),
+        latest["verdict"] if latest else None,
+    )
+    result = {
+        "decision_id": ident("dec"),
+        "asset_id": body.asset_id,
+        "action": body.action,
+        "outcome": outcome,
+        "reasons": reasons,
+        "context": body.model_dump(),
+        "created_at": utc(),
+        "execution_performed": False,
+    }
+    s.save_decision(org, result)
+    return result
+
+
+@router.post("/v2/assessments", status_code=201)
+def evidence_backed_assessment(body: AssessmentIn, request: Request, org: str = Depends(tenant)):
+    s = store(request)
+    if not s.asset(org, body.asset_id):
+        raise HTTPException(404, "Asset not found.")
+    if not body.policy_id:
+        raise HTTPException(422, "A named assessment policy is required.")
+    if not body.evidence_ids:
+        raise HTTPException(422, "At least one evidence record is required for an assurance assessment.")
+
+    evidence = []
+    for evidence_id in body.evidence_ids:
+        item = s.evidence(org, evidence_id)
+        if not item or item["asset"] != body.asset_id:
+            raise HTTPException(422, "Every evidence record must exist and belong to the assessed asset.")
+        evidence.append(item)
+
+    # Each submitted metric must be explicitly supported by an evidence payload.
+    for metric, value in body.metrics.items():
+        supported = any(
+            isinstance(item["payload"].get("metrics"), dict)
+            and metric in item["payload"]["metrics"]
+            and item["payload"]["metrics"][metric] == value
+            for item in evidence
+        )
+        if not supported:
+            raise HTTPException(422, f"Metric '{metric}' has no matching evidence-backed observation.")
+
+    return Engine(s).assess(org, body)
+
+
+@router.get("/v2/assurance/overview")
+def assurance_overview(request: Request, org: str = Depends(tenant)):
+    s = store(request)
+    items = []
+    for asset in s.assets(org):
+        latest = s.latest_assessment(org, asset["asset_id"])
+        items.append({
+            "asset_id": asset["asset_id"],
+            "name": asset["name"],
+            "kind": asset["kind"],
+            "version": asset["version"],
+            "latest_assessment": latest,
+            "authority_contract_hash": sha(asset["authority_contract"]),
+        })
+    verification = s.verify(org)
+    return {
+        "assets": items,
+        "asset_count": len(items),
+        "assured_count": sum(
+            1 for item in items
+            if item["latest_assessment"] and item["latest_assessment"]["verdict"] == "ASSURED"
+        ),
+        "audit_integrity": verification,
+        "assurance_limit": "A valid event hash chain is tamper-evident within this database; it is not an external immutable timestamp or independent audit.",
+    }
