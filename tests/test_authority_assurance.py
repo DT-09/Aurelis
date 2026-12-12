@@ -1,3 +1,4 @@
+import app.main  # Load the application before importing its mounted router.
 from app.authority_assurance import evaluate_contract
 
 
