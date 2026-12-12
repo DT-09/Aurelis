@@ -1,5 +1,5 @@
 import app.main  # Load the application before importing its mounted router.
-from app.authority_assurance import evaluate_contract
+from app.authority_assurance import assessment_matches_contract, evaluate_contract
 
 
 def base_contract(**overrides):
@@ -94,3 +94,17 @@ def test_authority_v2_routes_are_mounted():
     assert "/v2/assessments" in paths
     assert "/v2/authority/evaluate" in paths
     assert "/v2/assurance/overview" in paths
+
+
+
+def test_contract_change_invalidates_previous_assessment():
+    contract = base_contract()
+    previous = {"contract_hash": "old-hash"}
+    assert not assessment_matches_contract(contract, previous)
+
+
+def test_matching_contract_hash_keeps_assessment_current():
+    from app.main import sha
+    contract = base_contract()
+    previous = {"contract_hash": sha(contract)}
+    assert assessment_matches_contract(contract, previous)
