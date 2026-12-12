@@ -78,6 +78,22 @@ class ProposalIn(Strict):
     context: dict[str, Any] = Field(default_factory=dict)
 
 
+def latest_v2_assessment(s, org: str, asset_id: str):
+    with s.db() as c:
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS authority_assessments(
+                id TEXT PRIMARY KEY, org TEXT NOT NULL, asset TEXT NOT NULL,
+                verdict TEXT NOT NULL, evidence_ids TEXT NOT NULL,
+                policy_id TEXT NOT NULL, created TEXT NOT NULL
+            )
+        """)
+        row = c.execute(
+            "SELECT id,verdict,created FROM authority_assessments WHERE org=? AND asset=? ORDER BY created DESC LIMIT 1",
+            (org, asset_id),
+        ).fetchone()
+    return {"assessment_id": row["id"], "verdict": row["verdict"], "created_at": row["created"]} if row else None
+
+
 def evaluate_contract(contract: dict[str, Any], proposal: dict[str, Any], latest_verdict: str | None):
     """Pure deterministic evaluator. No side effects and no implicit grants."""
     action = proposal["action"]
@@ -165,7 +181,7 @@ def evaluate_authority(body: ProposalIn, request: Request, org: str = Depends(te
     asset = s.asset(org, body.asset_id)
     if not asset:
         raise HTTPException(404, "Asset not found.")
-    latest = s.latest_assessment(org, body.asset_id)
+    latest = latest_v2_assessment(s, org, body.asset_id)
     outcome, reasons = evaluate_contract(
         asset["authority_contract"],
         body.model_dump(exclude={"asset_id", "context"}),
@@ -213,7 +229,27 @@ def evidence_backed_assessment(body: AssessmentIn, request: Request, org: str = 
         if not supported:
             raise HTTPException(422, f"Metric '{metric}' has no matching evidence-backed observation.")
 
-    return Engine(s).assess(org, body)
+    result = Engine(s).assess(org, body)
+    with s.db() as c:
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS authority_assessments(
+                id TEXT PRIMARY KEY, org TEXT NOT NULL, asset TEXT NOT NULL,
+                verdict TEXT NOT NULL, evidence_ids TEXT NOT NULL,
+                policy_id TEXT NOT NULL, created TEXT NOT NULL
+            )
+        """)
+        c.execute(
+            "INSERT INTO authority_assessments(id,org,asset,verdict,evidence_ids,policy_id,created) VALUES(?,?,?,?,?,?,?)",
+            (result["assessment_id"], org, body.asset_id, result["verdict"],
+             json.dumps(body.evidence_ids), body.policy_id, result["created_at"]),
+        )
+        s.event(c, org, "authority.assessment.v2", result["assessment_id"], {
+            "asset_id": body.asset_id,
+            "verdict": result["verdict"],
+            "evidence_count": len(body.evidence_ids),
+            "policy_id": body.policy_id,
+        })
+    return result
 
 
 @router.get("/v2/assurance/overview")
@@ -221,7 +257,7 @@ def assurance_overview(request: Request, org: str = Depends(tenant)):
     s = store(request)
     items = []
     for asset in s.assets(org):
-        latest = s.latest_assessment(org, asset["asset_id"])
+        latest = latest_v2_assessment(s, org, asset["asset_id"])
         items.append({
             "asset_id": asset["asset_id"],
             "name": asset["name"],
