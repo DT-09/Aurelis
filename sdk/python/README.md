@@ -1,6 +1,6 @@
 # Aurelis Authority Python SDK
 
-The SDK provides a fail-closed wrapper for Python tool calls. It asks Aurelis to evaluate an action before invoking the local callable. If the decision is not `ALLOW`, the callable is never invoked. After invocation, the SDK posts a receipt containing the outcome, duration and (for successful calls) a SHA-256 hash of the returned value.
+The SDK provides a fail-closed wrapper for Python tool calls. It asks Aurelis to evaluate an action, receives a short-lived single-use permit bound to the call arguments and current authority-contract hash, consumes that permit immediately before invoking the local callable, then posts a receipt containing the outcome, duration and (for successful calls) a SHA-256 hash of the returned value. If evaluation or permit consumption fails, the callable is not invoked.
 
 ## Install
 
@@ -46,6 +46,6 @@ with AuthorityClient("https://aurelis.example", "aur_KEY_ID.SECRET") as authorit
 
 This SDK only governs calls routed through its wrapper. Direct calls, alternate code paths, subprocesses and other services can bypass it. Do not describe an application as protected unless every relevant execution path is routed through a trusted enforcement point and bypass paths have been tested.
 
-A successful tool invocation followed by a failed receipt request is reported as `ExecutionReceiptError`. The tool may already have run. Do not automatically retry; reconcile the underlying system first.
+The execution permit expires after 30 seconds and can be consumed once. A successful tool invocation followed by a failed receipt request is reported as `ExecutionReceiptError`. The tool may already have run. Do not automatically retry; reconcile the underlying system first.
 
 The SDK does not yet provide a generic MCP proxy, provider-specific agent adapters, authenticated human approvals or a sandbox. Use HTTPS for remote Aurelis deployments. Plain HTTP is accepted only for localhost development.
