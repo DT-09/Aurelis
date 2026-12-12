@@ -228,7 +228,7 @@ class Engine:
         self.s.save_decision(org,x);return x
 
 app=FastAPI(title="Aurelis",summary="AI authority and assurance control plane",version="1.0.0",docs_url="/docs" if ENV=="development" else None,redoc_url=None)
-if ORIGINS:app.add_middleware(CORSMiddleware,allow_origins=ORIGINS,allow_credentials=False,allow_methods=["GET","POST","OPTIONS"],allow_headers=["Content-Type","X-Aurelis-Key","X-Bootstrap-Key"])
+if ORIGINS:app.add_middleware(CORSMiddleware,allow_origins=ORIGINS,allow_credentials=False,allow_methods=["GET","POST","PUT","DELETE","OPTIONS"],allow_headers=["Content-Type","X-Aurelis-Key","X-Bootstrap-Key"])
 app.state.store=Store()
 def store(req:Request):return req.app.state.store
 def tenant(req:Request,x_aurelis_key:str|None=Header(default=None,alias="X-Aurelis-Key")):
