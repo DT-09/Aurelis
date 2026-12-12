@@ -10,7 +10,7 @@ from typing import Any, Literal
 import json
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.main import AssessmentIn, Engine, ident, sha, store, tenant, utc
 
@@ -31,7 +31,6 @@ class ContractIn(Strict):
     max_autonomy: Literal["manual", "supervised", "bounded", "autonomous"] = "supervised"
     require_assured: bool = True
     purpose: str | None = Field(default=None, max_length=1000)
-    data_boundaries: list[str] = Field(default_factory=list, max_length=100)
     max_amount: float | None = Field(default=None, ge=0)
     currency: str | None = Field(default=None, min_length=3, max_length=3)
     valid_until: datetime | None = None
@@ -39,7 +38,6 @@ class ContractIn(Strict):
     @field_validator(
         "allowed_actions", "denied_actions", "human_approval_actions",
         "allowed_resources", "denied_resources", "allowed_data_classifications",
-        "data_boundaries",
     )
     @classmethod
     def clean_lists(cls, values):
@@ -48,6 +46,12 @@ class ContractIn(Strict):
         if len(set(values)) != len(values):
             raise ValueError("Duplicate entries are not permitted.")
         return values
+
+    @model_validator(mode="after")
+    def require_currency_for_amount_cap(self):
+        if self.max_amount is not None and not self.currency:
+            raise ValueError("currency is required when max_amount is configured.")
+        return self
 
     @field_validator("currency")
     @classmethod
@@ -87,6 +91,9 @@ def latest_v2_assessment(s, org: str, asset_id: str):
                 policy_id TEXT NOT NULL, contract_hash TEXT NOT NULL, created TEXT NOT NULL
             )
         """)
+        columns = {row["name"] for row in c.execute("PRAGMA table_info(authority_assessments)")}
+        if "contract_hash" not in columns:
+            c.execute("ALTER TABLE authority_assessments ADD COLUMN contract_hash TEXT NOT NULL DEFAULT ''")
         row = c.execute(
             "SELECT id,verdict,contract_hash,created FROM authority_assessments WHERE org=? AND asset=? ORDER BY created DESC LIMIT 1",
             (org, asset_id),
@@ -237,9 +244,12 @@ def evidence_backed_assessment(body: AssessmentIn, request: Request, org: str = 
             CREATE TABLE IF NOT EXISTS authority_assessments(
                 id TEXT PRIMARY KEY, org TEXT NOT NULL, asset TEXT NOT NULL,
                 verdict TEXT NOT NULL, evidence_ids TEXT NOT NULL,
-                policy_id TEXT NOT NULL, created TEXT NOT NULL
+                policy_id TEXT NOT NULL, contract_hash TEXT NOT NULL, created TEXT NOT NULL
             )
         """)
+        columns = {row["name"] for row in c.execute("PRAGMA table_info(authority_assessments)")}
+        if "contract_hash" not in columns:
+            c.execute("ALTER TABLE authority_assessments ADD COLUMN contract_hash TEXT NOT NULL DEFAULT ''")
         c.execute(
             "INSERT INTO authority_assessments(id,org,asset,verdict,evidence_ids,policy_id,contract_hash,created) VALUES(?,?,?,?,?,?,?,?)",
             (result["assessment_id"], org, body.asset_id, result["verdict"],
@@ -275,7 +285,7 @@ def assurance_overview(request: Request, org: str = Depends(tenant)):
         "asset_count": len(items),
         "assured_count": sum(
             1 for item in items
-            if item["latest_assessment"] and item["latest_assessment"]["verdict"] == "ASSURED"
+            if item["assurance_current"] and item["latest_assessment"] and item["latest_assessment"]["verdict"] == "ASSURED"
         ),
         "audit_integrity": verification,
         "assurance_limit": "A valid event hash chain is tamper-evident within this database; it is not an external immutable timestamp or independent audit.",
