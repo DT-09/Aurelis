@@ -87,3 +87,15 @@ def test_key_rotation_and_revocation(client):
     assert client.get("/v1/assets",headers=h(replacement["api_key"])).status_code==200
     last=client.delete("/v1/keys/"+replacement["key_id"],headers=h(replacement["api_key"]))
     assert last.status_code==409
+
+
+def test_public_site_and_workspace_are_separate(client):
+    public = client.get("/")
+    workspace = client.get("/workspace")
+    assert public.status_code == 200
+    assert "Aurelis" in public.text
+    assert "Give every agent a mandate" in public.text
+    assert "Δ\\" in public.text
+    assert workspace.status_code == 200
+    assert "Assessment workspace" in workspace.text
+    assert 'id="apiKey"' in workspace.text
