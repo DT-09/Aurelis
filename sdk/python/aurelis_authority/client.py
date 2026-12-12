@@ -93,6 +93,16 @@ class AuthorityClient:
         encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
         return hashlib.sha256(encoded).hexdigest()
 
+    @staticmethod
+    def _hash_call(tool: Callable[..., Any], args: Sequence[Any], kwargs: dict[str, Any]) -> str:
+        identity = {
+            "callable": f"{getattr(tool, '__module__', '')}.{getattr(tool, '__qualname__', type(tool).__qualname__)}",
+            "args": list(args),
+            "kwargs": kwargs,
+        }
+        encoded = json.dumps(identity, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
+        return hashlib.sha256(encoded).hexdigest()
+
     def execute(
         self,
         *,
@@ -108,6 +118,10 @@ class AuthorityClient:
         data_classification: str | None = None,
         context: dict[str, Any] | None = None,
     ) -> ExecutionResult:
+        call_kwargs = tool_kwargs or {}
+        call_hash = self._hash_call(tool, tool_args, call_kwargs)
+        call_context = dict(context or {})
+        call_context["sdk_call_hash"] = call_hash
         proposal = {
             "asset_id": asset_id,
             "action": action,
@@ -116,18 +130,26 @@ class AuthorityClient:
             "amount": amount,
             "currency": currency,
             "data_classification": data_classification,
-            "context": context or {},
+            "context": call_context,
         }
         # Any connection, authentication, or server error stops execution.
         response = self._client.post("/v2/authority/evaluate", json=proposal)
         response.raise_for_status()
         decision = response.json()
-        if decision.get("outcome") != "ALLOW":
+        if decision.get("outcome") != "ALLOW" or not decision.get("execution_permit"):
             raise AuthorityDenied(decision)
+        # Consume a short-lived, single-use permit immediately before invocation.
+        # If this request fails, the tool is not called.
+        consume = self._client.post("/v2/runtime/consume", json={
+            "decision_id": decision["decision_id"],
+            "execution_permit": decision["execution_permit"],
+            "call_hash": call_hash,
+        })
+        consume.raise_for_status()
 
         started = time.perf_counter_ns()
         try:
-            value = tool(*tool_args, **(tool_kwargs or {}))
+            value = tool(*tool_args, **call_kwargs)
         except Exception as exc:
             duration_ms = (time.perf_counter_ns() - started) // 1_000_000
             receipt = {
