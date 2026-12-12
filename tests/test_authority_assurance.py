@@ -84,3 +84,13 @@ def test_fully_in_scope_action_can_be_evaluated_allow():
 def test_expired_contract_is_denied():
     result, _ = evaluate_contract(base_contract(valid_until="2000-01-01T00:00:00+00:00"), proposal(), "ASSURED")
     assert result == "DENY"
+
+
+
+def test_authority_v2_routes_are_mounted():
+    from app.main import app
+    paths = {route.path for route in app.routes}
+    assert "/v2/assets/{asset_id}/authority-contract" in paths
+    assert "/v2/assessments" in paths
+    assert "/v2/authority/evaluate" in paths
+    assert "/v2/assurance/overview" in paths
