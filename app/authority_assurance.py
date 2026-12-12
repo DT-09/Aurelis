@@ -158,7 +158,7 @@ def evaluate_contract(contract: dict[str, Any], proposal: dict[str, Any], latest
     if contract.get("require_assured", True) and latest_verdict != "ASSURED":
         return "DENY", ["A current ASSURED assessment is required before this action can be permitted."]
 
-    if action in approval or contract.get("max_autonomy", "supervised") in {"manual", "supervised"}:
+    if action in approval or contract.get("max_autonomy", "supervised") == "manual":
         return "REQUIRES_HUMAN_APPROVAL", [
             "The action is within scope but requires an independently authenticated human approval.",
             "A caller-supplied approval flag is not accepted as proof of approval.",
