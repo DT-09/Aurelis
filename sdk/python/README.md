@@ -4,11 +4,16 @@ The SDK provides a fail-closed wrapper for Python tool calls. It asks Aurelis to
 
 ## Install
 
-From a checked-out repository:
+Install directly from the repository:
 
 ```bash
-pip install httpx
-PYTHONPATH=sdk/python python -c "from aurelis_authority import AuthorityClient"
+pip install "git+https://github.com/DT-09/Aurelis.git#subdirectory=sdk/python"
+```
+
+Or install from a local checkout:
+
+```bash
+pip install ./sdk/python
 ```
 
 ## Example
