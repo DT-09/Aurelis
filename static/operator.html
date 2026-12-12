@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#111311">
+<title>Aurelis — Operator Inbox</title>
+<style>
+:root{color-scheme:dark;--bg:#111311;--panel:#191c19;--line:#343a32;--ink:#f0eee6;--muted:#a6aaa0;--gold:#c8a56d}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 system-ui,sans-serif}.wrap{max-width:1120px;margin:0 auto;padding:32px 22px}.eyebrow{font:10px ui-monospace,monospace;letter-spacing:.18em;color:var(--gold)}h1{font:400 42px Georgia,serif;margin:10px 0}p{color:var(--muted)}.panel{border:1px solid var(--line);background:var(--panel);padding:22px;margin:22px 0}.field{display:flex;gap:10px;flex-wrap:wrap}.field input{flex:1;min-width:250px;background:#101310;border:1px solid var(--line);color:var(--ink);padding:12px}.field button,.status button{background:var(--gold);border:0;padding:11px 16px;color:#171814;font-weight:700;cursor:pointer}.status{color:var(--muted);font:12px ui-monospace,monospace;min-height:20px;margin-top:12px}.lead{border-top:1px solid var(--line);padding:18px 0}.lead h3{font:22px Georgia,serif;margin:0 0 5px}.meta{color:var(--muted);font-size:12px}.challenge{white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0}.lead select{background:#101310;border:1px solid var(--line);color:var(--ink);padding:8px;margin-right:8px}.empty{padding:28px 0;color:var(--muted)}.warning{font-size:11px;color:var(--muted);margin-top:18px}
+</style>
+</head>
+<body>
+<main class="wrap">
+<div class="eyebrow">AURELIS / PRIVATE OPERATOR AREA</div>
+<h1>Enquiry inbox</h1>
+<p>Review assessment requests submitted through the public Aurelis website.</p>
+<section class="panel">
+<div class="field"><input id="key" type="password" autocomplete="off" placeholder="Bootstrap operator key"><button id="load" type="button">Load enquiries</button></div>
+<div id="status" class="status" role="status"></div>
+<div id="items"></div>
+</section>
+<p class="warning">The operator key is held in this page's memory only. Do not share it or paste it into public forms. Enquiry records contain contact details; use them only to respond to the submitted request.</p>
+</main>
+<script>
+const key=document.getElementById("key"),status=document.getElementById("status"),items=document.getElementById("items");
+function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n}
+async function load(){status.textContent="Loading…";items.replaceChildren();try{const r=await fetch("/v1/authority/inquiries?limit=200",{headers:{"X-Bootstrap-Key":key.value}});if(!r.ok)throw new Error("Request failed ("+r.status+"). Check the operator key.");const data=await r.json();status.textContent=data.count+" enquiries";if(!data.items.length){items.append(el("div","empty","No enquiries yet."));return}for(const item of data.items){const card=el("article","lead");card.append(el("h3","",item.company+" — "+item.name));card.append(el("div","meta",item.email+" · "+item.role+" · "+item.created));card.append(el("div","meta","Workflow: "+item.workflow));card.append(el("p","challenge",item.challenge));const select=el("select");for(const value of ["new","contacted","qualified","closed"]){const option=el("option","",value);option.value=value;option.selected=value===item.status;select.append(option)}const save=el("button","","Update status");save.type="button";save.addEventListener("click",async()=>{save.disabled=true;try{const response=await fetch("/v1/authority/inquiries/"+encodeURIComponent(item.id)+"/status",{method:"PUT",headers:{"Content-Type":"application/json","X-Bootstrap-Key":key.value},body:JSON.stringify({status:select.value})});if(!response.ok)throw new Error("Update failed ("+response.status+").");status.textContent="Updated "+item.company+" to "+select.value;}catch(e){status.textContent=e.message;}finally{save.disabled=false;}});card.append(select,save);items.append(card)}}catch(e){status.textContent=e.message}}
+document.getElementById("load").addEventListener("click",load);
+</script>
+</body>
+</html>
