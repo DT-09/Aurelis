@@ -26,7 +26,7 @@ curl -X POST http://127.0.0.1:8000/v1/bootstrap \
   -d '{"organization_name":"Example"}'
 ```
 
-Store the returned API key in a secret manager. It is shown only once.
+Store the returned API key in a secret manager. It is shown only once. The private operator inbox is available at `/operator`; enter the bootstrap key to review and update public assessment enquiries. Keep the bootstrap key out of customer-facing pages and shared devices.
 
 ## Assessment workflow
 1. Register an agent using POST /v1/assets.
