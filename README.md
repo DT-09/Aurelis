@@ -68,7 +68,7 @@ The Vercel function forwards form submissions server-side, so the browser uses a
 
 **Deployment boundary:** Vercel hosts the public product website. Cloudflare Pages hosts the enquiry intake and operator API. Neither deployment hosts the FastAPI Authority API or the Python runtime decision service; those still require a separate backend deployment. The website's policy simulator is a local illustration, not a live agent test.
 
-See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for deployment and operations details.
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for deployment and operations details. Aurelis is a separate authority-assurance product; it is not currently integrated with the vendor-neutral protocol and benchmark repository [AI Assurance Infrastructure](https://github.com/DT-09/ai-assurance-infrastructure). The intended responsibility split is documented in that repository's `docs/PRODUCT_BOUNDARIES.md`.
 
 ## Run locally
 
